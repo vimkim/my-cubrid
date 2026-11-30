@@ -49,6 +49,7 @@ A file whose base side failed alone (timeout, no compile entry, or a parse error
 The command reads the worktree's `compile_commands.json`, or the newest `build_preset_*/compile_commands.json`, or `--compile-db`. It rewrites the `src` and `include` paths into each exported tree and keeps the build-directory paths for generated headers and third-party code.
 
 - **Stale database.** Entries for files that do not exist at head are counted and reported. At e64a04a79a there are 6, such as `src/object/schema_information_schema_builder.cpp`. These are the `missingFile` errors of the full-tree trial. Reconfigure the build to refresh the database.
+- **Missing 3rdparty headers.** `just configure` writes the database, but only `just build` downloads and unpacks `build_preset_*/3rdparty/Source/`, such as `re2/re2.h`. When include directories under `3rdparty/Source/` are missing, the report adds a setup note. A clang-tidy `file not found` error in the "not fully analyzed" list also says to run `just build`.
 - **New and renamed files.** A file without an entry uses the entry of its path on the other side of a rename, else the flags of a file in the same directory. The report names each borrowed entry.
 - **Compiler macros.** cppcheck defines no compiler macros. The command passes `__GNUC__`, `__SIZEOF_INT128__`, `__x86_64__`, `__LP64__`, `__linux__` and `__unix__`, because the `#error` guards in `query/numeric_opfunc.h`, TBB and RapidJSON otherwise abort the translation unit and the file looks clean.
 

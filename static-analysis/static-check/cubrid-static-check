@@ -73,6 +73,14 @@ CPD_MIN_TOKENS = 100
 CPD_NEW_SHARE = 0.5   # a clone occurrence is new when this share of its lines was added
 MAX_ROWS = 30
 
+# `just configure` writes compile_commands.json, but only `just build` downloads and unpacks the
+# third-party sources under build_preset_*/3rdparty/Source/, such as re2/re2.h.
+THIRDPARTY_BUILD_HINT = ("run `just build`, not only `just configure`: the build downloads and "
+                         "unpacks the 3rdparty headers (such as re2/re2.h) that the compile "
+                         "database includes")
+MISSING_HEADER_HINT = "a header is missing; if it is a 3rdparty header, " + THIRDPARTY_BUILD_HINT
+INCLUDE_FLAG = re.compile(r"""(?:^|\s)(?:-I|-isystem|-iquote)\s*["']?([^\s"']+)""")
+
 
 @dataclass(frozen=True)
 class Finding:
@@ -204,6 +212,14 @@ def entry_command(e):
     return e["command"] if "command" in e else " ".join(e["arguments"])
 
 
+def missing_thirdparty_dirs(entries):
+    """Include directories under 3rdparty/Source/ that do not exist: the build has not run yet."""
+    dirs = set()
+    for cmd in {entry_command(e) for e in entries}:
+        dirs.update(m.group(1) for m in INCLUDE_FLAG.finditer(cmd) if "/3rdparty/Source/" in m.group(1))
+    return sorted(d for d in dirs if not os.path.isdir(d))
+
+
 class CompileDb:
     """The worktree's compile database, re-rooted per exported tree."""
 
@@ -221,6 +237,7 @@ class CompileDb:
             if not os.path.exists(os.path.join(head_tree, rel)):
                 stale.append(rel)
         self.stale = sorted(stale)
+        self.missing_thirdparty = missing_thirdparty_dirs(self.by_rel.values())
         self.path = path
 
     def template_for(self, rel, counterpart):
@@ -296,6 +313,8 @@ def run_cppcheck(tree, db_dir, rel, out_dir, timeout):
         where = rel_to(tree, loc.get("file")) or os.path.basename(loc.get("file"))
         if rule in CPPCHECK_CONFIG_ERRORS and rule != "ctuOneDefinitionRuleViolation":
             problems.append(f"{rule} at `{where}:{loc.get('line')}`: {err.get('msg')}")
+            if rule == "missingInclude" and MISSING_HEADER_HINT not in problems:
+                problems.append(MISSING_HEADER_HINT)
         elif where == rel and cppcheck_keep(rule, err.get("severity")):
             findings.append(Finding("cppcheck", rule, rel, int(loc.get("line")), err.get("msg")))
     return findings, "; ".join(problems)
@@ -322,7 +341,10 @@ def run_clang_tidy(tree, db_dir, rel, out_dir, timeout):
         elif rel_to(tree, m.group(1)) == rel and (m.group(5) or "").startswith("bugprone-"):
             findings.append(Finding("clang-tidy", m.group(5), rel, int(m.group(2)), m.group(4)))
     if errors:
-        return findings, f"{len(errors)} compile errors, first {errors[0]}"
+        problem = f"{len(errors)} compile errors, first {errors[0]}"
+        if any("file not found" in e for e in errors):
+            problem += f"; {MISSING_HEADER_HINT}"
+        return findings, problem
     if p.returncode != 0:
         return findings, f"clang-tidy exited {p.returncode}: {p.stderr.strip()[-300:]}"
     return findings, ""
@@ -599,13 +621,22 @@ def run(args):
         notes = []
         db_path = find_compile_db(top, args.compile_db)
         if db_path is None:
-            log("no compile_commands.json; pass --compile-db or run `just configure`")
+            log("no compile_commands.json; pass --compile-db, or run `just configure` and then "
+                "`just build`: configure writes the compile database, and only the build unpacks "
+                "the 3rdparty headers (such as re2/re2.h) that cppcheck and clang-tidy need")
             return 2
         db = CompileDb(db_path, trees["head"], top)
         notes.append(f"Compile database: `{os.path.realpath(db_path)}`, generated for `{db.root}`.")
         if db.stale:
             notes.append(f"**Stale compile database**: {len(db.stale)} entries name files that do not "
                          f"exist at head (for example `{db.stale[0]}`). Reconfigure the build to refresh it.")
+        if db.missing_thirdparty:
+            missing = (f"**3rdparty headers missing**: {len(db.missing_thirdparty)} include directories "
+                       f"in the compile database do not exist (for example `{db.missing_thirdparty[0]}`), "
+                       f"so cppcheck and clang-tidy cannot parse files that include them. "
+                       f"To fix it, {THIRDPARTY_BUILD_HINT}.")
+            notes.append(missing)
+            log(missing.replace("**", ""))
         sources = [p for p in change.base_path if p.endswith(SOURCE_EXT)]
         compiled = {}
         compiled["head"], borrowed = db.write_for(

@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Usage: cubrid-worktree-env-exec COMMAND [ARG...]
+#
+# Run COMMAND with the current CUBRID source worktree's direnv environment
+# (.envrc + .env) loaded, as `direnv exec . COMMAND` does. Worktree recipes call
+# this so they also work from shells without a direnv hook: Herdr panes, agent
+# tool shells, and scripts. Run it from the worktree root.
+#
+# A blocked or denied .envrc stops the command with a `direnv allow` hint
+# instead of letting it run with a missing PRESET_MODE or CUBRID_BUILD_DIR.
+# Without any .envrc, COMMAND runs with the caller's environment unchanged.
+set -euo pipefail
+
+if (($# == 0)); then
+  printf 'Usage: cubrid-worktree-env-exec COMMAND [ARG...]\n' >&2
+  exit 2
+fi
+
+if ! command -v direnv >/dev/null 2>&1; then
+  printf 'direnv is not installed or not on PATH; it loads this worktree environment (.envrc).\n' >&2
+  exit 127
+fi
+
+# direnv status reports the .envrc that `direnv exec .` would load. Skip the
+# check when the status cannot be read, and let direnv exec report errors.
+rc_state=""
+if command -v python3 >/dev/null 2>&1; then
+  rc_state="$(direnv status --json 2>/dev/null | python3 -c '
+import json, sys
+try:
+    rc = json.load(sys.stdin)["state"]["foundRC"]
+except Exception:
+    sys.exit(0)
+print("none" if rc is None else "%s\t%s" % (rc.get("allowed"), rc.get("path")))
+' 2>/dev/null || true)"
+fi
+
+case "$rc_state" in
+  none)
+    # No .envrc to load: keep the caller's environment, which may set PRESET_MODE,
+    # CUBRID and CUBRID_BUILD_DIR explicitly (fixtures, MY_CUBRID review checkouts).
+    exec "$@"
+    ;;
+  1$'\t'* | 2$'\t'*)
+    rc_path="${rc_state#*$'\t'}"
+    if [[ "${rc_state%%$'\t'*}" == 2 ]]; then
+      reason='denied'
+    else
+      reason='blocked (new or changed since the last approval)'
+    fi
+    printf 'direnv has %s %s, so this worktree environment (PRESET_MODE, CUBRID, CUBRID_BUILD_DIR) cannot load.\n' \
+      "$reason" "$rc_path" >&2
+    printf 'Review it, run: direnv allow %q\nthen retry.\n' "$(dirname -- "$rc_path")" >&2
+    exit 1
+    ;;
+esac
+
+exec direnv exec . "$@"

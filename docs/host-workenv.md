@@ -15,6 +15,10 @@ Run `just install` to install existing artifacts, or `just build-and-install` to
 build and install together. `just configure-build` omits installation;
 `just configure-build-and-install` includes it.
 Building, installation, and `ctest` work without host initialization.
+The `core` recipes load `.envrc` themselves through `bin/cubrid-worktree-env-exec`,
+so they also work from shells without a direnv hook, such as Herdr panes and agent
+tool shells. If direnv has blocked a new or changed `.envrc`, they stop before
+building or installing and print the `direnv allow` command to run after review.
 A successful build or installation never creates a database or switches an existing workenv.
 
 After installation, explicitly initialize:

@@ -181,6 +181,8 @@ exit "$status"
                 "case \" $* \" in *' cub-auto '*) printf '%s\\n' buffer ;; esac\n"
             )
             coordinator.chmod(0o755)
+            (helper_bin / "cubrid-worktree-env-exec").symlink_to(
+                REPOSITORY / "bin" / "cubrid-worktree-env-exec")
             helper = helper_bin / "cubrid-workenv-db"
             helper.write_text("#!/bin/sh\n" +
                 f"printf 'db %s\\n' \"$*\" >> {shlex.quote(str(coordinator_log))}\n" +
@@ -310,6 +312,8 @@ exit "$status"
                 "fi\n"
             )
             coordinator.chmod(0o755)
+            (helper_bin / "cubrid-worktree-env-exec").symlink_to(
+                REPOSITORY / "bin" / "cubrid-worktree-env-exec")
             helper = helper_bin / "cubrid-workenv-db"
             helper.write_text("#!/bin/sh\n" +
                 f"printf 'db %s\\n' \"$*\" >> {shlex.quote(str(coordinator_log))}\n" +

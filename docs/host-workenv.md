@@ -180,6 +180,22 @@ Regular-file capture avoids this output-pipe wait. It does not repair other inhe
 descriptors or file locks. Keep the coordinator's descriptor protection for managed
 recipes. Use [lock owner inspection](runtime-locks.md#find-the-owner) for a blocked lock.
 
+### Stop helper processes by verified PID
+
+Agents and delegated reproductions stop only processes they started and whose
+PIDs they recorded at start (for example `$!`, `Popen.pid`, or a PID file).
+Before each `kill <pid>`, run `ps -o pid,ppid,user,lstart,args -p <pid>`.
+Check that the user, start time, and full command match the recorded process.
+A PID can be reused after exit. Never stop processes by name or pattern:
+do not use `pkill -f`, `killall`, or `pgrep ... | xargs kill`.
+The same user runs other agent sessions, Herdr panes, and CUBRID instances on
+this host, so a pattern can match their processes.
+
+Failure example: a reproduction agent ran `pkill -u <uid> -f "^sleep 3600$"`
+to release a FIFO holder. That pattern also matches every identical `sleep 3600`
+in other sessions of the same user. Record the holder's PID when it starts
+(`sleep 3600 & holder=$!`), check it with `ps -p "$holder"`, then `kill "$holder"`.
+
 ### Reproduction evidence
 
 On 2026-10-21, Linux debug build `11.5.0.2707` reproduced the exact command

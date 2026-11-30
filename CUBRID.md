@@ -185,6 +185,9 @@ Use a separate launcher session when the tool cleans up its process group.
 [CBRD-27443](https://jira.cubrid.org/browse/CBRD-27443) can leave output pipes open
 after the startup command exits. This also affects wrappers and subprocess capture.
 Use a pipe only when the task explicitly requires reproducing this defect.
+Stop helper processes only by a recorded PID checked with `ps -p <pid>`, never by
+`pkill -f` patterns; see
+[stop helper processes by verified PID](docs/host-workenv.md#stop-helper-processes-by-verified-pid).
 
 ## Teams integration
 

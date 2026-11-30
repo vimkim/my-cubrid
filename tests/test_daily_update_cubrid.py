@@ -212,6 +212,10 @@ class DailyUpdateTest(unittest.TestCase):
         members = source / "bin/cubrid-dev2-members"
         members.parent.mkdir(parents=True)
         members.write_text('#!/bin/sh\nexit 0\n')
+        status = source / "bin/cubrid-pr-status"
+        status.write_text('#!/bin/sh\nexit 0\n')
+        status.chmod(0o755)
+        shutil.copy2(ROOT / "bin/my-cubrid-link-bin", source / "bin/my-cubrid-link-bin")
         shutil.copyfile(ROOT / "justfile", source / "justfile")
         updater = source / "daily-update-cubrid.py"
         updater.write_text(
@@ -237,6 +241,9 @@ class DailyUpdateTest(unittest.TestCase):
                 self.assertEqual(installed.read_bytes(), updater.read_bytes())
         self.assertEqual(self.log.read_text(), "--skip-dotfiles\n" * 3)
         self.assertFalse(self.dotfiles_log.exists())
+        # sync also links bin/ executables, except the installed copy of cubrid-dev2-members.
+        self.assertEqual(os.readlink(install_dir / "cubrid-pr-status"), str(status))
+        self.assertFalse((install_dir / "cubrid-dev2-members").is_symlink())
 
     def test_missing_daily_update_is_reported_and_tools_still_update(self):
         project = self.project("tool")

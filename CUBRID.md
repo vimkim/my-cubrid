@@ -26,6 +26,9 @@ preserved; failed refreshes prevent applying stale sources. Locally edited
 deployed targets are preserved by the helper. This mode does not mark the
 general daily upkeep complete or load its project inventory.
 Run `just sync` in this repository to install the updater itself.
+`just sync` also links every executable in the primary checkout's `bin/` into
+`~/.local/bin`, so non-login agent shells find commands such as `cubrid-pr-status`
+and `cubrid-pr-tc-base-check`. `just check` reports missing or stale links.
 The general `daily-update` refreshes the clean primary `~/my-cubrid` checkout
 and runs `just daily-update` here. That recipe installs the freshly fetched
 updater through `just sync`, then runs `daily-update-cubrid --skip-dotfiles`.

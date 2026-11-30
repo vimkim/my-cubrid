@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Expose my-cubrid bin/ executables on a directory that every shell has on PATH.
+
+Login shells add ~/my-cubrid/bin to PATH, but non-login `bash -c` sessions used
+by agent tools often do not. This links each executable in SOURCE into DEST
+(default ~/.local/bin) so skills can call commands such as cubrid-pr-status by
+bare name.
+
+Only symlinks that point into SOURCE are managed: missing ones are created,
+stale ones are repointed, and ones whose target was removed are pruned.
+Regular files and symlinks owned by other tools are left alone and reported.
+"""
+import argparse
+import os
+from pathlib import Path
+import sys
+
+
+def default_source() -> Path:
+    return Path(__file__).resolve().parent
+
+
+def is_exposed(path: Path) -> bool:
+    name = path.name
+    if name.startswith(('_', '.')) or name.endswith('.json'):
+        return False
+    return path.is_file() and os.access(path, os.X_OK)
+
+
+def managed_by(link: Path, source: Path) -> bool:
+    if not link.is_symlink():
+        return False
+    target = Path(os.readlink(link))
+    if not target.is_absolute():
+        target = link.parent / target
+    return Path(os.path.normpath(target)).parent == source
+
+
+def plan(source: Path, dest: Path, excluded: set[str]):
+    """Yield (action, name, detail) without changing anything."""
+    wanted = {}
+    for path in sorted(source.iterdir()):
+        if path.name not in excluded and is_exposed(path):
+            wanted[path.name] = source / path.name
+    for name, target in wanted.items():
+        link = dest / name
+        if link.is_symlink() and os.readlink(link) == str(target):
+            yield 'ok', name, str(target)
+        elif link.is_symlink() and managed_by(link, source):
+            yield 'repoint', name, str(target)
+        elif link.exists() or link.is_symlink():
+            yield 'conflict', name, 'existing ' + ('symlink to ' + os.readlink(link) if link.is_symlink() else 'file')
+        else:
+            yield 'link', name, str(target)
+    if dest.is_dir():
+        for link in sorted(dest.iterdir()):
+            if link.name not in wanted and managed_by(link, source):
+                yield 'prune', link.name, os.readlink(link)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('--source', type=Path, default=None,
+                        help='directory with the executables (default: this script\'s directory)')
+    parser.add_argument('--dest', type=Path, default=Path.home() / '.local/bin',
+                        help='directory on PATH to link into (default: ~/.local/bin)')
+    parser.add_argument('--exclude', action='append', default=[], metavar='NAME',
+                        help='do not link NAME (repeatable), e.g. a command installed as a copy')
+    parser.add_argument('--check', action='store_true',
+                        help='change nothing; exit 1 if any link is missing, stale or needs pruning')
+    args = parser.parse_args()
+
+    source = Path(os.path.abspath(args.source)) if args.source else default_source()
+    dest = Path(os.path.abspath(args.dest))
+    if not source.is_dir():
+        print(f'Source directory does not exist: {source}', file=sys.stderr)
+        return 2
+
+    actions = list(plan(source, dest, set(args.exclude)))
+    pending = [a for a in actions if a[0] in ('link', 'repoint', 'prune')]
+    for action, name, detail in actions:
+        if action == 'conflict':
+            print(f'skip {dest / name}: {detail} (not managed by {source})', file=sys.stderr)
+
+    if args.check:
+        for action, name, detail in pending:
+            print(f'{action} needed: {dest / name} -> {detail}', file=sys.stderr)
+        linked = sum(1 for a in actions if a[0] == 'ok')
+        if pending:
+            print(f'{len(pending)} link(s) out of date in {dest}; run `just sync` in {source.parent}', file=sys.stderr)
+            return 1
+        print(f'{linked} command link(s) in {dest} are current')
+        return 0
+
+    dest.mkdir(parents=True, exist_ok=True)
+    for action, name, detail in pending:
+        link = dest / name
+        if action in ('repoint', 'prune'):
+            link.unlink()
+        if action in ('link', 'repoint'):
+            link.symlink_to(detail)
+        print(f'{action} {link}' + (f' -> {detail}' if action != 'prune' else ''))
+    total = sum(1 for a in actions if a[0] in ('ok', 'link', 'repoint'))
+    print(f'{total} command link(s) current in {dest}')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -1,0 +1,101 @@
+# Personal CUBRID tool checkouts, in update order. Paths expand ~.
+# Each entry: name, path, github = "owner/repository", optional recipe
+# (default "sync", a single just recipe run in the checkout after refresh).
+# Owner's workflow decision (2026-10-22): exclude grill-tui,
+# gh-pr-comments-fetch, cubrid-dev2-pr, and volmap from both daily updaters.
+# See CUBRID.md and vimkim/dotfiles docs/daily-update.md for the decision.
+
+[[projects]]
+name = "my-cubrid-skills"
+path = "~/gh/my-cubrid-skills"
+github = "vimkim/my-cubrid-skills"
+
+[[projects]]
+name = "cubrid-tc-chronicle"
+path = "~/gh/cubrid-tc-chronicle"
+github = "vimkim/cubrid-tc-chronicle"
+
+[[projects]]
+name = "cubrid-conf-tui"
+path = "~/gh/cubrid-conf-tui"
+github = "vimkim/cubrid-conf-tui"
+
+[[projects]]
+name = "cubrid-build-coordinator"
+path = "~/gh/cubrid-build-coordinator"
+github = "vimkim/cubrid-build-coordinator"
+
+[[projects]]
+name = "cubrid-workenv"
+path = "~/gh/cubrid-workenv"
+github = "vimkim/cubrid-workenv"
+
+[[projects]]
+name = "cubrid-worktree"
+path = "~/gh/cubrid-worktree"
+github = "vimkim/cubrid-worktree"
+
+[[projects]]
+name = "cubrid-jira"
+path = "~/gh/cubrid-jira"
+github = "vimkim/cubrid-jira"
+
+[[projects]]
+name = "cubrid-jira-duplicate"
+path = "~/gh/cubrid-jira-duplicate"
+github = "vimkim/cubrid-jira-duplicate"
+
+[[projects]]
+name = "cubrid-xref"
+path = "~/gh/cubrid-xref"
+github = "vimkim/cubrid-xref"
+
+[[projects]]
+name = "cubrid-ci"
+path = "~/gh/cubrid-ci"
+github = "vimkim/cubrid-ci"
+
+[[projects]]
+name = "cubrid-ci-watch"
+path = "~/gh/cubrid-ci-watch"
+github = "vimkim/cubrid-ci-watch"
+
+[[projects]]
+name = "cubrid-pr-flow"
+path = "~/gh/cubrid-pr-flow"
+github = "vimkim/cubrid-pr-flow"
+
+[[projects]]
+name = "cubrid-qahome"
+path = "~/gh/cubrid-qahome-fetcher"
+github = "vimkim/cubrid-qahome"
+
+[[projects]]
+name = "cubrid-oos-context"
+path = "~/gh/cubrid-oos-context"
+github = "vimkim/cubrid-oos-context"
+
+[[projects]]
+name = "csql-future"
+path = "~/gh/csql-future"
+github = "vimkim/csql-future"
+
+[[projects]]
+name = "cubrid-dev2-pr-calendar"
+path = "~/gh/cubrid-dev2-pr-calendar"
+github = "vimkim/cubrid-dev2-pr-calendar"
+
+[[projects]]
+name = "my-cubrid-workflow"
+path = "~/gh/my-cubrid-workflow"
+github = "vimkim/my-cubrid-workflow"
+
+[[projects]]
+name = "herdr-commander"
+path = "~/gh/herdr-commander"
+github = "vimkim/herdr-commander"
+
+[[projects]]
+name = "cubrid-teams-dev2-vimkim-bot"
+path = "~/gh/cubrid-teams-dev2-vimkim-bot"
+github = "vimkim/cubrid-teams-dev2-vimkim-bot"

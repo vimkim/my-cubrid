@@ -15,42 +15,55 @@ Search `my-cubrid-docs` before web research for CUBRID-specific design or archit
 
 ## Daily tooling updates
 
-Run `daily-update-cubrid` to first refresh and apply dotfiles through
-`daily-update --dotfiles-only`, then fetch `origin/main`, fast-forward each
-eligible CUBRID tool checkout, and install its commands through its existing
-installation interface. The dotfiles step requires `daily-update` on PATH and
-uses the configured chezmoi source: guarded fetch, `git merge --ff-only`, then
+`daily-update-cubrid` is a stdlib-only Python uv project in
+`tools/daily-update-cubrid/`. `just sync` in this repository installs it with
+`uv tool install --reinstall --force` (into `DAILY_UPDATE_CUBRID_BIN_DIR`, default
+`~/.local/bin`), installs `cubrid-static-check` and `cubrid-dev2-members`, and links
+every executable in the primary checkout's `bin/` into `~/.local/bin`, so
+non-login agent shells find commands such as `cubrid-pr-status` and
+`cubrid-pr-tc-base-check`. `just check` reports missing or stale links.
+`just test-daily-update-cubrid` runs its tests against the current source.
+
+The tool list is the bundled TOML inventory
+`tools/daily-update-cubrid/src/daily_update_cubrid/inventory.toml`. Each entry has
+`name`, `path`, `github` (`owner/repository`), and an optional single `recipe`
+(default `sync`). Malformed entries reject the whole inventory before any work.
+`--inventory PATH` selects another file. It has three commands:
+
+- `daily-update-cubrid [update]` first refreshes and applies dotfiles through
+  `daily-update --dotfiles-only`, then fetches `origin/main`, fast-forwards each
+  eligible checkout, and runs its recipe. A missing inventory checkout is
+  reported as not installed with a `setup` hint; it neither fails nor clones.
+  Positional directories replace the inventory and use `just sync`; a missing
+  directory there is a failure. `--list` lists checkout paths; `--dry-run`
+  previews commands without fetching, merging, installing, or running dotfiles.
+  `--skip-dotfiles` omits the dotfiles step.
+- `daily-update-cubrid setup [NAME...]` clones each missing checkout from
+  `https://github.com/OWNER/REPO.git` on `main`, then runs its recipe. Existing
+  paths are never changed: clean checkouts are reported present, others are
+  preserved and skipped. Rerunning is safe; `--dry-run` previews.
+- `daily-update-cubrid status [NAME...] [--json]` reports each checkout as
+  installed (with behind/ahead counts as of the last fetch), not installed, or
+  preserved. It never fetches.
+
+The dotfiles step requires `daily-update` on PATH and uses the configured
+chezmoi source: guarded fetch, `git merge --ff-only`, then
 `chezmoi-apply-unmodified`. Each command is printed to stdout before it runs.
 Dirty, ahead, diverged, detached and unexpected-origin dotfiles sources are
 preserved; failed refreshes prevent applying stale sources. Locally edited
 deployed targets are preserved by the helper. This mode does not mark the
 general daily upkeep complete or load its project inventory.
-Run `just sync` in this repository to install the updater itself.
-`just sync` also links every executable in the primary checkout's `bin/` into
-`~/.local/bin`, so non-login agent shells find commands such as `cubrid-pr-status`
-and `cubrid-pr-tc-base-check`. `just check` reports missing or stale links.
 The general `daily-update` refreshes the clean primary `~/my-cubrid` checkout
-and runs `just daily-update` here. That recipe installs the freshly fetched
-updater through `just sync`, then runs `daily-update-cubrid --skip-dotfiles`.
-This avoids a second dotfiles application. Skips and failures propagate to
-the general daily summary. Set `update = false` on its `my-cubrid` inventory
-entry to stop this automatic integration after leaving CUBRID.
-`--list` lists checkout paths without updating; `--dry-run` previews commands
-without fetching, merging, or installing. Positional directories replace the defaults.
-Unless `--skip-dotfiles` is passed, the dotfiles step also runs with positional
-directories. `--list` and
-`--dry-run` never run it; dry-run prints the delegation command and its purpose.
+and runs `just daily-update` here when its machine enables the `cubrid`
+profile. That recipe installs the freshly fetched updater through `just sync`,
+then runs `daily-update-cubrid update --skip-dotfiles`. This avoids a second
+dotfiles application. Skips and failures propagate to the general daily
+summary. Disable the `cubrid` profile on a machine (see vimkim/dotfiles
+`docs/daily-update.md`) to stop this automatic integration there.
 
-Defaults are `~/gh/my-cubrid-skills`, `~/gh/cubrid-tc-chronicle`,
-`~/gh/cubrid-conf-tui`, `~/gh/cubrid-build-coordinator`,
-`~/gh/cubrid-workenv`, `~/gh/cubrid-worktree`, `~/gh/cubrid-jira`, `~/gh/cubrid-xref`,
-`~/gh/cubrid-ci`, `~/gh/cubrid-ci-watch`, `~/gh/cubrid-pr-flow`, `~/gh/cubrid-qahome-fetcher`,
-`~/gh/csql-future`, `~/gh/cubrid-dev2-pr-calendar`, `~/gh/my-cubrid-workflow`,
-`~/gh/herdr-commander`, and `~/gh/cubrid-teams-dev2-vimkim-bot`.
-`cubrid-qahome-fetcher` preserves its existing checkout name and location.
-Existing tools use `just sync`; `cubrid-ci` uses `just install`,
-and `cubrid-qahome` uses `uv tool install --reinstall .`. Custom directories
-outside the defaults use their local `just sync` recipe.
+`cubrid-qahome` keeps its `~/gh/cubrid-qahome-fetcher` checkout name and
+location. Every current entry uses `just sync`; `cubrid-ci` provides it as an
+alias of `just install`.
 `csql-future` is a standalone Python uv tool; its `just sync` runs
 `uv tool install --reinstall .` and installs `csql-future` on the user PATH.
 `cubrid-ci-watch` is a standalone Python uv tool; its `just sync` installs

@@ -1,0 +1,13 @@
+[project]
+name = "daily-update-cubrid"
+version = "0.2.0"
+description = "Set up, inspect, and update personal CUBRID tool checkouts."
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+daily-update-cubrid = "daily_update_cubrid.cli:entry"
+
+[build-system]
+requires = ["uv_build>=0.9.11,<0.10"]
+build-backend = "uv_build"

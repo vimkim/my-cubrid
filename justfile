@@ -2,13 +2,14 @@
 default:
     @just --list
 
-# Install the daily CUBRID updater, cubrid-static-check, and cubrid-dev2-members, then link bin/ commands.
+# Install the daily CUBRID updater (uv tool), cubrid-static-check, and cubrid-dev2-members, then link bin/ commands.
 sync:
     #!/usr/bin/env bash
     set -euo pipefail
     install_dir="${DAILY_UPDATE_CUBRID_BIN_DIR:-$HOME/.local/bin}"
     install -d -- "$install_dir"
-    install -m 755 -- daily-update-cubrid.py "$install_dir/daily-update-cubrid"
+    # --force replaces the pre-uv copy installed with install(1).
+    UV_TOOL_BIN_DIR="$install_dir" uv tool install --reinstall --force ./tools/daily-update-cubrid
     "$install_dir/daily-update-cubrid" --help >/dev/null
     printf 'Installed %s/daily-update-cubrid\n' "$install_dir"
     install -m 755 -- static-analysis/static-check/cubrid-static-check "$install_dir/cubrid-static-check"
@@ -47,4 +48,8 @@ daily-update: sync
     #!/usr/bin/env bash
     set -euo pipefail
     install_dir="${DAILY_UPDATE_CUBRID_BIN_DIR:-$HOME/.local/bin}"
-    exec "$install_dir/daily-update-cubrid" --skip-dotfiles
+    exec "$install_dir/daily-update-cubrid" update --skip-dotfiles
+
+# Run the daily-update-cubrid tests against the current source.
+test-daily-update-cubrid:
+    python3 -B -m unittest discover -s tools/daily-update-cubrid/tests -v

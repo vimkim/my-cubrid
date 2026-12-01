@@ -1,5 +1,6 @@
 """Exercise the updater with real Git remotes and Just in disposable homes."""
 
+import json
 import os
 import shlex
 import shutil
@@ -9,9 +10,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "daily-update-cubrid.py"
+TOOL = Path(__file__).resolve().parents[1]
+ROOT = TOOL.parents[1]
+SOURCE = TOOL / "src"
 GIT = shutil.which("git")
+UV = shutil.which("uv")
 
 
 @unittest.skipUnless(GIT and shutil.which("just"), "git and just are required")
@@ -35,6 +38,7 @@ class DailyUpdateTest(unittest.TestCase):
             GIT_AUTHOR_EMAIL="test@example.invalid",
             GIT_COMMITTER_NAME="Test",
             GIT_COMMITTER_EMAIL="test@example.invalid",
+            PYTHONPATH=str(SOURCE),
         )
         self.seeds = {}
         self.remotes = {}
@@ -78,7 +82,7 @@ class DailyUpdateTest(unittest.TestCase):
 
     def run_cli(self, *args, env=None):
         return subprocess.run(
-            [sys.executable, str(SCRIPT), *map(str, args)],
+            [sys.executable, "-B", "-m", "daily_update_cubrid", *map(str, args)],
             cwd=self.root,
             env=self.env if env is None else env,
             capture_output=True,
@@ -217,11 +221,19 @@ class DailyUpdateTest(unittest.TestCase):
         status.chmod(0o755)
         shutil.copy2(ROOT / "bin/my-cubrid-link-bin", source / "bin/my-cubrid-link-bin")
         shutil.copyfile(ROOT / "justfile", source / "justfile")
-        updater = source / "daily-update-cubrid.py"
+        (source / "tools/daily-update-cubrid").mkdir(parents=True)
+        updater = self.root / "fake-updater"
         updater.write_text(
             '#!/bin/sh\n[ "$*" = --help ] && exit 0\n'
             'printf "%s\\n" "$*" >> "$DAILY_UPDATE_TEST_LOG"\n'
             'exit "${DAILY_UPDATE_TEST_RESULT:-0}"\n'
+        )
+        # Contained uv: installs the fake updater where the recipe asks.
+        (self.root / "bin/uv").write_text(
+            '#!/bin/sh\n'
+            '[ "$*" = "tool install --reinstall --force ./tools/daily-update-cubrid" ] || exit 9\n'
+            '[ -d tools/daily-update-cubrid ] || exit 9\n'
+            f'cp {shlex.quote(str(updater))} "$UV_TOOL_BIN_DIR/daily-update-cubrid"\n'
         )
         install_dir = self.home / "custom bin"
         install_dir.mkdir()
@@ -239,7 +251,7 @@ class DailyUpdateTest(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, code, result.stdout + result.stderr)
                 self.assertEqual(installed.read_bytes(), updater.read_bytes())
-        self.assertEqual(self.log.read_text(), "--skip-dotfiles\n" * 3)
+        self.assertEqual(self.log.read_text(), "update --skip-dotfiles\n" * 3)
         self.assertFalse(self.dotfiles_log.exists())
         # sync also links bin/ executables, except the installed copy of cubrid-dev2-members.
         self.assertEqual(os.readlink(install_dir / "cubrid-pr-status"), str(status))
@@ -447,6 +459,194 @@ class DailyUpdateTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("just is not installed or not on PATH", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
+
+
+    # Setup, status, and inventory: GitHub URLs resolve to local bare remotes.
+
+    def published(self, name):
+        """A remote reachable as https://github.com/vimkim/NAME.git, never cloned locally."""
+        project = self.project(name)
+        shutil.rmtree(project)
+        gitconfig = self.root / "gitconfig"
+        with gitconfig.open("a") as out:
+            out.write(f'[url "{self.remotes[project]}"]\n'
+                      f'    insteadOf = https://github.com/vimkim/{name}.git\n')
+        self.env["GIT_CONFIG_GLOBAL"] = str(gitconfig)
+        return project
+
+    def inventory(self, *names, recipe=None):
+        path = self.root / "inventory.toml"
+        path.write_text("".join(
+            f'[[projects]]\nname = "{name}"\npath = "~/gh/{name}"\ngithub = "vimkim/{name}"\n'
+            + (f'recipe = "{recipe}"\n' if recipe else "")
+            for name in names
+        ))
+        return path
+
+    def test_update_reports_missing_inventory_checkouts_as_not_installed(self):
+        installed = self.project("present", relative="gh/present")
+        inventory = self.inventory("present", "absent", "also-absent")
+        result = self.run_cli("--skip-dotfiles", "--inventory", inventory)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.log.read_text(), "present\n")
+        self.assertIn("NOT INSTALLED", result.stdout)
+        self.assertIn("Not installed: absent, also-absent", result.stdout)
+        self.assertIn("daily-update-cubrid setup absent also-absent", result.stdout)
+        self.assertNotIn("FAILED", result.stdout + result.stderr)
+        self.assertTrue(installed.is_dir())
+        # Explicit directories still fail when missing.
+        result = self.run_cli("--skip-dotfiles", self.root / "nowhere")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
+    def test_setup_clones_missing_checkouts_on_main_and_installs_them(self):
+        for name in ("alpha", "beta"):
+            self.published(name)
+        inventory = self.inventory("alpha", "beta")
+        result = self.run_cli("setup", "--inventory", inventory)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.log.read_text(), "alpha\nbeta\n")
+        self.assertIn("Installed: alpha, beta", result.stdout)
+        for name in ("alpha", "beta"):
+            checkout = self.home / "gh" / name
+            self.assertEqual(self.git(checkout, "rev-parse", "--abbrev-ref", "@{upstream}"),
+                             "origin/main")
+            self.assertEqual(self.git(checkout, "config", "remote.origin.url"),
+                             f"https://github.com/vimkim/{name}.git")
+        # Rerunning converges: present checkouts are neither cloned nor synced again.
+        self.log.unlink()
+        result = self.run_cli("setup", "--inventory", inventory)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("present:", result.stdout)
+        self.assertFalse(self.log.exists())
+        # The cloned checkouts satisfy every update guard.
+        result = self.run_cli("--skip-dotfiles", "--inventory", inventory)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.log.read_text(), "alpha\nbeta\n")
+
+    def test_setup_selects_names_and_uses_the_inventory_recipe(self):
+        self.published("alpha")
+        self.published("beta")
+        inventory = self.inventory("alpha", "beta", recipe="install")
+        result = self.run_cli("setup", "--inventory", inventory, "beta", "beta")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("./justfile install", result.stdout)
+        self.assertEqual(self.log.read_text(), "beta\n")
+        self.assertFalse((self.home / "gh/alpha").exists())
+
+    def test_setup_preserves_existing_paths_and_isolates_failures(self):
+        self.published("works")
+        occupied = self.home / "gh/occupied"
+        occupied.mkdir(parents=True)
+        (occupied / "notes").write_text("keep")
+        dirty = self.project("dirty", relative="gh/dirty")
+        (dirty / "scratch").write_text("local work")
+        inventory = self.inventory("occupied", "dirty", "unpublished", "works")
+        result = self.run_cli("setup", "--inventory", inventory)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("exists and is preserved", result.stdout)
+        self.assertIn("clone failed", result.stdout)
+        self.assertIn("Failed: unpublished", result.stderr)
+        self.assertEqual((occupied / "notes").read_text(), "keep")
+        self.assertEqual((dirty / "scratch").read_text(), "local work")
+        self.assertEqual(self.log.read_text(), "works\n")
+        self.assertFalse((self.home / "gh/unpublished").exists())
+
+    def test_setup_partial_recipe_and_dry_run(self):
+        self.published("preview")
+        inventory = self.inventory("preview")
+        result = self.run_cli("setup", "--dry-run", "--inventory", inventory)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("git clone --branch main --origin origin -- "
+                      "https://github.com/vimkim/preview.git", result.stdout)
+        self.assertIn("./justfile sync", result.stdout)
+        self.assertFalse((self.home / "gh").exists())
+        self.assertFalse(self.log.exists())
+        partial = self.project("partial", exit_code=2)
+        shutil.rmtree(partial)
+        with (self.root / "gitconfig").open("a") as out:
+            out.write(f'[url "{self.remotes[partial]}"]\n'
+                      "    insteadOf = https://github.com/vimkim/partial.git\n")
+        result = self.run_cli("setup", "--inventory", self.inventory("partial"))
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("partial/skipped", result.stdout)
+
+    def test_status_is_offline_and_reports_each_state(self):
+        current = self.project("current", relative="gh/current")
+        behind = self.project("behind", relative="gh/behind")
+        self.advance(behind)
+        self.git(behind, "fetch")
+        stale = self.project("stale", relative="gh/stale")
+        self.advance(stale)  # not fetched: status must not discover it
+        dirty = self.project("dirty", relative="gh/dirty")
+        (dirty / "scratch").write_text("x")
+        inventory = self.inventory("current", "behind", "stale", "dirty", "absent")
+        result = self.run_cli("status", "--inventory", inventory, "--json")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        rows = {row["name"]: row for row in json.loads(result.stdout)}
+        self.assertEqual(rows["current"]["state"], "installed")
+        self.assertEqual(rows["behind"]["behind"], 1)
+        self.assertEqual(rows["stale"]["behind"], 0)
+        self.assertEqual(rows["dirty"]["state"], "preserved")
+        self.assertIn("dirty checkout", rows["dirty"]["detail"])
+        self.assertEqual(rows["absent"]["state"], "not-installed")
+        self.assertEqual(self.git(stale, "rev-parse", "HEAD"),
+                         self.git(stale, "rev-parse", "origin/main"))
+        self.assertTrue(current.is_dir())
+        result = self.run_cli("status", "--inventory", inventory)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("1 behind", result.stdout)
+        self.assertIn("1 not installed", result.stdout)
+        self.assertIn("daily-update-cubrid setup absent", result.stdout)
+        self.assertFalse(self.log.exists())
+        self.assertFalse(self.dotfiles_log.exists())
+
+    def test_bundled_inventory_status_lists_every_tool(self):
+        result = self.run_cli("status", "--json")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        rows = json.loads(result.stdout)
+        self.assertEqual(len(rows), 19)
+        self.assertTrue(all(row["state"] == "not-installed" for row in rows))
+        qahome = next(row for row in rows if row["name"] == "cubrid-qahome")
+        self.assertEqual(qahome["github"], "vimkim/cubrid-qahome")
+        self.assertEqual(qahome["path"], str(self.home / "gh/cubrid-qahome-fetcher"))
+
+    def test_usage_and_inventory_errors_change_nothing(self):
+        inventory = self.inventory("alpha")
+        for args in (("setup", "--inventory", inventory, "nosuch"),
+                     ("status", "--inventory", inventory, "nosuch"),
+                     ("status", "--list"), ("setup", "--skip-dotfiles")):
+            with self.subTest(args=args):
+                result = self.run_cli(*args)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        bad = self.root / "bad.toml"
+        base = inventory.read_text()
+        for content in ("{broken", base + "extra = 1\n", base.replace('github = "vimkim/alpha"', 'github = "alpha"'),
+                        base + 'recipe = "sync; rm -rf"\n', base + 'unknown = true\n',
+                        base.replace("~/gh/alpha", "relative/alpha"), base + base):
+            with self.subTest(content=content):
+                bad.write_text(content)
+                for command in ("update", "setup", "status"):
+                    result = self.run_cli(command, "--inventory", bad)
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn("invalid inventory", result.stderr)
+        self.assertFalse(self.log.exists())
+        self.assertFalse(self.dotfiles_log.exists())
+        self.assertFalse((self.home / "gh").exists())
+
+    @unittest.skipUnless(UV, "uv is required")
+    def test_uv_installs_the_project_offline_with_its_entry_point(self):
+        bin_dir = self.root / "uv-bin"
+        env = dict(self.env, PATH=os.environ["PATH"], UV_TOOL_DIR=str(self.root / "uv-tools"),
+                   UV_TOOL_BIN_DIR=str(bin_dir))
+        env.pop("PYTHONPATH")
+        subprocess.run([UV, "tool", "install", "--offline", "--reinstall", str(TOOL)],
+                       env=env, check=True, capture_output=True, text=True, timeout=120)
+        installed = bin_dir / "daily-update-cubrid"
+        for args in (["--help"], ["status", "--json"]):
+            result = subprocess.run([str(installed), *args], env=env, cwd=self.root,
+                                    capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(len(json.loads(result.stdout)), 19)
 
 
 if __name__ == "__main__":

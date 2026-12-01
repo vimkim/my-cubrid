@@ -660,7 +660,7 @@ class DailyUpdateTest(unittest.TestCase):
             str(self.home / "gh/cubrid-gha-monitor"),
             str(self.home / "gh/dev2.vimkim.dev"),
             str(self.home / "gh/cubrid-teams-dev2bot"),
-            str(self.home / "gh/cubrid-my-prs"),
+            str(self.home / "gh/my-cubrid-prs"),
         ])
         status = self.run_cli("status", dev2=True)
         self.assertEqual(status.returncode, 0, status.stderr)
@@ -675,7 +675,7 @@ class DailyUpdateTest(unittest.TestCase):
             "cubrid-gha-monitor": "gh/cubrid-gha-monitor",
             "dev2.vimkim.dev": "gh/dev2.vimkim.dev",
             "cubrid-teams-dev2bot": "gh/cubrid-teams-dev2bot",
-            "cubrid-my-prs": "gh/cubrid-my-prs",
+            "my-cubrid-prs": "gh/my-cubrid-prs",
         }
         for tool, relative in tools.items():
             self.advance(self.project(tool, relative=relative))

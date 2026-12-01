@@ -36,6 +36,6 @@ path = "~/gh/cubrid-teams-dev2bot"
 github = "vimkim/cubrid-teams-dev2bot"
 
 [[projects]]
-name = "cubrid-my-prs"
-path = "~/gh/cubrid-my-prs"
-github = "vimkim/cubrid-my-prs"
+name = "my-cubrid-prs"
+path = "~/gh/my-cubrid-prs"
+github = "vimkim/my-cubrid-prs"

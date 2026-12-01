@@ -80,9 +80,11 @@ class DailyUpdateTest(unittest.TestCase):
         self.git(project, "add", ".")
         self.git(project, "commit", "-m", message)
 
-    def run_cli(self, *args, env=None):
+    def run_cli(self, *args, env=None, dev2=False):
+        command = (["-c", "from daily_update_cubrid.cli import entry_dev2; entry_dev2()"]
+                   if dev2 else ["-m", "daily_update_cubrid"])
         return subprocess.run(
-            [sys.executable, "-B", "-m", "daily_update_cubrid", *map(str, args)],
+            [sys.executable, "-B", *command, *map(str, args)],
             cwd=self.root,
             env=self.env if env is None else env,
             capture_output=True,
@@ -142,7 +144,6 @@ class DailyUpdateTest(unittest.TestCase):
             str(self.home / "gh/cubrid-qahome-fetcher"),
             str(self.home / "gh/cubrid-oos-context"),
             str(self.home / "gh/csql-future"),
-            str(self.home / "gh/cubrid-dev2-pr-calendar"),
             str(self.home / "gh/my-cubrid-workflow"),
             str(self.home / "gh/herdr-commander"),
             str(self.home / "gh/cubrid-teams-dev2-vimkim-bot"),
@@ -167,7 +168,6 @@ class DailyUpdateTest(unittest.TestCase):
             "cubrid-qahome": "gh/cubrid-qahome-fetcher",
             "cubrid-oos-context": "gh/cubrid-oos-context",
             "csql-future": "gh/csql-future",
-            "cubrid-dev2-pr-calendar": "gh/cubrid-dev2-pr-calendar",
             "my-cubrid-workflow": "gh/my-cubrid-workflow",
             "herdr-commander": "gh/herdr-commander",
             "cubrid-teams-dev2-vimkim-bot": "gh/cubrid-teams-dev2-vimkim-bot",
@@ -225,33 +225,49 @@ class DailyUpdateTest(unittest.TestCase):
         updater = self.root / "fake-updater"
         updater.write_text(
             '#!/bin/sh\n[ "$*" = --help ] && exit 0\n'
-            'printf "%s\\n" "$*" >> "$DAILY_UPDATE_TEST_LOG"\n'
-            'exit "${DAILY_UPDATE_TEST_RESULT:-0}"\n'
+            'name=$(basename "$0")\n'
+            'printf "%s %s\\n" "$name" "$*" >> "$DAILY_UPDATE_TEST_LOG"\n'
+            'case "$name" in\n'
+            '  *-dev2) exit "${DAILY_UPDATE_TEST_DEV2_RESULT:-0}" ;;\n'
+            '  *) exit "${DAILY_UPDATE_TEST_RESULT:-0}" ;;\n'
+            'esac\n'
         )
+        updater.chmod(0o755)
         # Contained uv: installs the fake updater where the recipe asks.
         (self.root / "bin/uv").write_text(
             '#!/bin/sh\n'
             '[ "$*" = "tool install --reinstall --force ./tools/daily-update-cubrid" ] || exit 9\n'
             '[ -d tools/daily-update-cubrid ] || exit 9\n'
             f'cp {shlex.quote(str(updater))} "$UV_TOOL_BIN_DIR/daily-update-cubrid"\n'
+            f'cp {shlex.quote(str(updater))} "$UV_TOOL_BIN_DIR/daily-update-cubrid-dev2"\n'
         )
         install_dir = self.home / "custom bin"
         install_dir.mkdir()
         installed = install_dir / "daily-update-cubrid"
         installed.write_text('#!/bin/sh\nexit 91\n')
         installed.chmod(0o755)
-        for code in (0, 2, 1):
-            with self.subTest(code=code):
+        # (CUBRID result, dev2 result) -> combined result: failure > skip > success.
+        cases = ((0, 0, 0), (2, 0, 2), (0, 2, 2), (1, 0, 1), (0, 1, 1), (2, 1, 1))
+        for cubrid, dev2, expected in cases:
+            with self.subTest(cubrid=cubrid, dev2=dev2):
                 result = subprocess.run(
                     [shutil.which("just"), "--justfile", "./justfile", "daily-update"],
                     cwd=source,
                     env=dict(self.env, DAILY_UPDATE_CUBRID_BIN_DIR=str(install_dir),
-                             DAILY_UPDATE_TEST_RESULT=str(code)),
+                             DAILY_UPDATE_TEST_RESULT=str(cubrid),
+                             DAILY_UPDATE_TEST_DEV2_RESULT=str(dev2)),
                     text=True, capture_output=True, timeout=20,
                 )
-                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
                 self.assertEqual(installed.read_bytes(), updater.read_bytes())
-        self.assertEqual(self.log.read_text(), "update --skip-dotfiles\n" * 3)
+                self.assertEqual((install_dir / "daily-update-cubrid-dev2").read_bytes(),
+                                 updater.read_bytes())
+        # Both updaters run every time, CUBRID first, even after a failure.
+        self.assertEqual(
+            self.log.read_text(),
+            "daily-update-cubrid update --skip-dotfiles\ndaily-update-cubrid-dev2 update\n"
+            * len(cases),
+        )
         self.assertFalse(self.dotfiles_log.exists())
         # sync also links bin/ executables, except the installed copy of cubrid-dev2-members.
         self.assertEqual(os.readlink(install_dir / "cubrid-pr-status"), str(status))
@@ -604,8 +620,9 @@ class DailyUpdateTest(unittest.TestCase):
         result = self.run_cli("status", "--json")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         rows = json.loads(result.stdout)
-        self.assertEqual(len(rows), 19)
+        self.assertEqual(len(rows), 18)
         self.assertTrue(all(row["state"] == "not-installed" for row in rows))
+        self.assertNotIn("cubrid-dev2-pr-calendar", {row["name"] for row in rows})
         qahome = next(row for row in rows if row["name"] == "cubrid-qahome")
         self.assertEqual(qahome["github"], "vimkim/cubrid-qahome")
         self.assertEqual(qahome["path"], str(self.home / "gh/cubrid-qahome-fetcher"))
@@ -633,6 +650,49 @@ class DailyUpdateTest(unittest.TestCase):
         self.assertFalse(self.dotfiles_log.exists())
         self.assertFalse((self.home / "gh").exists())
 
+    def test_dev2_inventory_lists_dev2_sites_in_order(self):
+        result = self.run_cli("--list", dev2=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            str(self.home / "gh/cubrid-dev2-site"),
+            str(self.home / "gh/cubrid-dev2-pr-calendar"),
+            str(self.home / "gh/cubrid-dev2-ai-monitor"),
+            str(self.home / "gh/cubrid-gha-monitor"),
+            str(self.home / "gh/dev2.vimkim.dev"),
+            str(self.home / "gh/cubrid-teams-dev2bot"),
+        ])
+        status = self.run_cli("status", dev2=True)
+        self.assertEqual(status.returncode, 0, status.stderr)
+        self.assertIn("6 not installed", status.stdout)
+        self.assertIn("→ daily-update-cubrid-dev2 setup cubrid-dev2-site", status.stdout)
+
+    def test_dev2_update_syncs_sites_without_dotfiles(self):
+        tools = {
+            "cubrid-dev2-site": "gh/cubrid-dev2-site",
+            "cubrid-dev2-pr-calendar": "gh/cubrid-dev2-pr-calendar",
+            "cubrid-dev2-ai-monitor": "gh/cubrid-dev2-ai-monitor",
+            "cubrid-gha-monitor": "gh/cubrid-gha-monitor",
+            "dev2.vimkim.dev": "gh/dev2.vimkim.dev",
+            "cubrid-teams-dev2bot": "gh/cubrid-teams-dev2bot",
+        }
+        for tool, relative in tools.items():
+            self.advance(self.project(tool, relative=relative))
+        result = self.run_cli(env=dict(self.env, DAILY_UPDATE_TEST_REVISION="after"), dev2=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.log.read_text().splitlines(), list(tools))
+        self.assertIn("dev2 site upkeep complete.", result.stdout)
+        self.assertNotIn("dotfiles", result.stdout)
+        self.assertFalse(self.dotfiles_log.exists())
+
+    def test_dev2_has_no_dotfiles_option_and_names_itself(self):
+        result = self.run_cli("--skip-dotfiles", dev2=True)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("daily-update-cubrid-dev2", result.stderr)
+        result = self.run_cli("setup", "nosuch", dev2=True)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("see daily-update-cubrid-dev2 status", result.stderr)
+        self.assertFalse((self.home / "gh").exists())
+
     @unittest.skipUnless(UV, "uv is required")
     def test_uv_installs_the_project_offline_with_its_entry_point(self):
         bin_dir = self.root / "uv-bin"
@@ -641,12 +701,13 @@ class DailyUpdateTest(unittest.TestCase):
         env.pop("PYTHONPATH")
         subprocess.run([UV, "tool", "install", "--offline", "--reinstall", str(TOOL)],
                        env=env, check=True, capture_output=True, text=True, timeout=120)
-        installed = bin_dir / "daily-update-cubrid"
-        for args in (["--help"], ["status", "--json"]):
-            result = subprocess.run([str(installed), *args], env=env, cwd=self.root,
-                                    capture_output=True, text=True, timeout=20)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(len(json.loads(result.stdout)), 19)
+        for name, count in (("daily-update-cubrid", 18), ("daily-update-cubrid-dev2", 6)):
+            installed = bin_dir / name
+            for args in (["--help"], ["status", "--json"]):
+                result = subprocess.run([str(installed), *args], env=env, cwd=self.root,
+                                        capture_output=True, text=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(len(json.loads(result.stdout)), count, name)
 
 
 if __name__ == "__main__":

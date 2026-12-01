@@ -1,0 +1,36 @@
+# Personal dev2 site and service checkouts, in update order. Paths expand ~.
+# Read by daily-update-cubrid-dev2. Same fields as inventory.toml: name, path,
+# github = "owner/repository", optional recipe (default "sync").
+# Each sync installs what the running code needs, then restarts the checkout's
+# services only if they are already running; stopped services stay stopped.
+# Add only checkouts that serve a dev2 site or run a dev2 service.
+
+[[projects]]
+name = "cubrid-dev2-site"
+path = "~/gh/cubrid-dev2-site"
+github = "vimkim/cubrid-dev2-site"
+
+[[projects]]
+name = "cubrid-dev2-pr-calendar"
+path = "~/gh/cubrid-dev2-pr-calendar"
+github = "vimkim/cubrid-dev2-pr-calendar"
+
+[[projects]]
+name = "cubrid-dev2-ai-monitor"
+path = "~/gh/cubrid-dev2-ai-monitor"
+github = "vimkim/cubrid-dev2-ai-monitor"
+
+[[projects]]
+name = "cubrid-gha-monitor"
+path = "~/gh/cubrid-gha-monitor"
+github = "vimkim/cubrid-gha-monitor"
+
+[[projects]]
+name = "dev2.vimkim.dev"
+path = "~/gh/dev2.vimkim.dev"
+github = "vimkim/dev2.vimkim.dev"
+
+[[projects]]
+name = "cubrid-teams-dev2bot"
+path = "~/gh/cubrid-teams-dev2bot"
+github = "vimkim/cubrid-teams-dev2bot"

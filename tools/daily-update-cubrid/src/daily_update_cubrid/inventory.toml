@@ -4,6 +4,7 @@
 # Owner's workflow decision (2026-10-22): exclude grill-tui,
 # gh-pr-comments-fetch, cubrid-dev2-pr, and volmap from both daily updaters.
 # See CUBRID.md and vimkim/dotfiles docs/daily-update.md for the decision.
+# dev2 sites and services live in inventory-dev2.toml (daily-update-cubrid-dev2).
 
 [[projects]]
 name = "my-cubrid-skills"
@@ -79,11 +80,6 @@ github = "vimkim/cubrid-oos-context"
 name = "csql-future"
 path = "~/gh/csql-future"
 github = "vimkim/csql-future"
-
-[[projects]]
-name = "cubrid-dev2-pr-calendar"
-path = "~/gh/cubrid-dev2-pr-calendar"
-github = "vimkim/cubrid-dev2-pr-calendar"
 
 [[projects]]
 name = "my-cubrid-workflow"

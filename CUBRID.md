@@ -18,7 +18,8 @@ Search `my-cubrid-docs` before web research for CUBRID-specific design or archit
 `daily-update-cubrid` is a stdlib-only Python uv project in
 `tools/daily-update-cubrid/`. `just sync` in this repository installs it with
 `uv tool install --reinstall --force` (into `DAILY_UPDATE_CUBRID_BIN_DIR`, default
-`~/.local/bin`), installs `cubrid-static-check` and `cubrid-dev2-members`, and links
+`~/.local/bin`) together with its second command, `daily-update-cubrid-dev2`
+(see [dev2 sites](#dev2-sites-daily-update-cubrid-dev2)), installs `cubrid-static-check` and `cubrid-dev2-members`, and links
 every executable in the primary checkout's `bin/` into `~/.local/bin`, so
 non-login agent shells find commands such as `cubrid-pr-status` and
 `cubrid-pr-tc-base-check`. `just check` reports missing or stale links.
@@ -55,9 +56,11 @@ deployed targets are preserved by the helper. This mode does not mark the
 general daily upkeep complete or load its project inventory.
 The general `daily-update` refreshes the clean primary `~/my-cubrid` checkout
 and runs `just daily-update` here when its machine enables the `cubrid`
-profile. That recipe installs the freshly fetched updater through `just sync`,
-then runs `daily-update-cubrid update --skip-dotfiles`. This avoids a second
-dotfiles application. Skips and failures propagate to the general daily
+profile. That recipe installs the freshly fetched updaters through `just sync`,
+then runs `daily-update-cubrid update --skip-dotfiles` and then
+`daily-update-cubrid-dev2 update`. The second runs even when the first fails;
+the recipe exits with the worse result (failure, then skip, then success).
+This avoids a second dotfiles application. Skips and failures propagate to the general daily
 summary. Disable the `cubrid` profile on a machine (see vimkim/dotfiles
 `docs/daily-update.md`) to stop this automatic integration there.
 
@@ -72,8 +75,7 @@ systemd unit `cubrid-ci-watch.service`.
 `cubrid-pr-flow` is a standalone Python uv tool; its `just sync` installs
 `cubrid-pr-flow` on the user PATH, and its orchestrator runs as user
 systemd unit `cubrid-pr-flow.service`.
-`cubrid-dev2-pr-calendar`, `my-cubrid-workflow`, and `herdr-commander`
-use their `just sync` recipes.
+`my-cubrid-workflow` and `herdr-commander` use their `just sync` recipes.
 `cubrid-worktree` uses `just sync` (aliased as `just install`) to install its Python uv tool on the user PATH.
 `cubrid-xref` uses `just sync` (aliased as `just install`) to install its Python uv tool on the user PATH.
 `my-cubrid-skills` uses `just sync` to reconcile its skill collection.
@@ -87,6 +89,24 @@ Dirty, ahead, diverged, detached, topic, linked, and symlinked checkouts are
 preserved and skipped. A fetch failure prevents installation from stale sources.
 Independent steps continue after a dotfiles or tool skip or failure. Exit status is 0 for
 success, 2 for skips/partial sync, and 1 for any failure.
+
+### dev2 sites: daily-update-cubrid-dev2
+
+`daily-update-cubrid-dev2` is the same updater with a separate bundled
+inventory, `tools/daily-update-cubrid/src/daily_update_cubrid/inventory-dev2.toml`.
+It lists checkouts that serve a dev2 site or run a dev2 service:
+`cubrid-dev2-site` (the portal at `http://192.168.4.2:9999/`),
+`cubrid-dev2-pr-calendar` (moved here from `daily-update-cubrid` on 2026-12-01),
+`cubrid-dev2-ai-monitor`, `cubrid-gha-monitor`, `dev2.vimkim.dev`, and
+`cubrid-teams-dev2bot`. It has the same `update`, `setup`, and `status`
+commands and checkout guards, but never runs the dotfiles step and has no
+`--skip-dotfiles` option. Each entry's `just sync` installs what the running
+code needs, then restarts that checkout's services only if they are already
+running; stopped services stay stopped. `just sync` never rewrites unit files,
+bindings, or boot settings. `cubrid-teams-dev2-vimkim-bot` stays in
+`daily-update-cubrid`: it is a CLI, not a dev2 site.
+To register a new dev2 site on the portal and in this inventory, use the
+`cubrid-dev2-site-register` skill bundled in `~/gh/cubrid-dev2-site`.
 
 Personal workflow decision, 2026-10-22: the owner excludes `grill-tui`,
 `gh-pr-comments-fetch`, `cubrid-dev2-pr`, and `volmap` from both daily updaters.

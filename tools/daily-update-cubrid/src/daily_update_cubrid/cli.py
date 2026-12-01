@@ -6,6 +6,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import inventory
@@ -14,12 +15,32 @@ from .checkout import Failed, Skipped, clone, divergence, inspect, refresh, run_
 COMMANDS = ("update", "setup", "status")
 
 
-def parser():
+@dataclass(frozen=True)
+class Variant:
+    """One command name with its own bundled inventory."""
+
+    prog: str
+    subject: str
+    resource: str
+    dotfiles: bool
+
+
+CUBRID = Variant("daily-update-cubrid", "CUBRID tool", "inventory.toml", dotfiles=True)
+DEV2 = Variant("daily-update-cubrid-dev2", "dev2 site", "inventory-dev2.toml", dotfiles=False)
+
+
+def parser(variant=CUBRID):
+    prog = variant.prog
+    first = (
+        "refresh dotfiles, then fast-forward and install existing checkouts (default)"
+        if variant.dotfiles
+        else "fast-forward and install existing checkouts (default)"
+    )
     cli = argparse.ArgumentParser(
-        prog="daily-update-cubrid",
-        description="Set up, inspect, and update personal CUBRID tool checkouts.",
+        prog=prog,
+        description=f"Set up, inspect, and update personal {variant.subject} checkouts.",
         epilog=(
-            "Without a command, runs update (so daily-update-cubrid [DIRECTORY...] "
+            f"Without a command, runs update (so {prog} [DIRECTORY...] "
             "keeps working). Checkouts must be clean primary repositories on main "
             "tracking origin/main. Exit status: 0 success, 2 skipped or partial, "
             "1 failure."
@@ -37,11 +58,11 @@ def parser():
     update = commands.add_parser(
         "update",
         parents=[common],
-        help="refresh dotfiles, then fast-forward and install existing checkouts (default)",
+        help=first,
         description=(
-            "Refresh and apply dotfiles, then fetch, fast-forward, and install "
-            "existing checkouts. Missing inventory checkouts are reported as not "
-            "installed; this command never clones."
+            ("Refresh and apply dotfiles, then fetch" if variant.dotfiles else "Fetch")
+            + ", fast-forward, and install existing checkouts. Missing inventory "
+            "checkouts are reported as not installed; this command never clones."
         ),
     )
     update.add_argument(
@@ -56,11 +77,12 @@ def parser():
     action.add_argument(
         "-n", "--dry-run", action="store_true", help="show commands without running them"
     )
-    update.add_argument(
-        "--skip-dotfiles",
-        action="store_true",
-        help="update CUBRID projects after the caller has handled dotfiles",
-    )
+    if variant.dotfiles:
+        update.add_argument(
+            "--skip-dotfiles",
+            action="store_true",
+            help="update CUBRID projects after the caller has handled dotfiles",
+        )
 
     setup = commands.add_parser(
         "setup",
@@ -101,20 +123,20 @@ def select(cli, projects, names):
     known = {project.name: project for project in projects}
     unknown = [name for name in names if name not in known]
     if unknown:
-        cli.error(f"unknown inventory name: {', '.join(unknown)} (see daily-update-cubrid status)")
+        cli.error(f"unknown inventory name: {', '.join(unknown)} (see {cli.prog} status)")
     return [known[name] for name in dict.fromkeys(names)] if names else projects
 
 
-def require(*tools):
+def require(variant, *tools):
     for tool in tools:
         if not shutil.which(tool):
-            print(f"daily-update-cubrid: {tool} is not installed or not on PATH", file=sys.stderr)
+            print(f"{variant.prog}: {tool} is not installed or not on PATH", file=sys.stderr)
             return False
     return True
 
 
-def setup_hint(names):
-    return "  → daily-update-cubrid setup " + " ".join(names)
+def setup_hint(variant, names):
+    return f"  → {variant.prog} setup " + " ".join(names)
 
 
 def update_dotfiles(*, dry_run=False):
@@ -133,7 +155,7 @@ def update_dotfiles(*, dry_run=False):
         raise Failed(f"daily-update --dotfiles-only exited {result.returncode}")
 
 
-def update(args, projects):
+def update(args, projects, variant):
     known = {project.path: project for project in projects}
     paths = args.projects or list(known)
     paths = list(dict.fromkeys(path.expanduser().absolute() for path in paths))
@@ -142,11 +164,11 @@ def update(args, projects):
         for path in paths:
             print(path)
         return 0
-    if (not args.dry_run and not require("just")) or not require("git"):
+    if (not args.dry_run and not require(variant, "just")) or not require(variant, "git"):
         return 1
 
     failed, skipped, missing = [], [], []
-    if not args.skip_dotfiles:
+    if variant.dotfiles and not args.skip_dotfiles:
         try:
             update_dotfiles(dry_run=args.dry_run)
         except Skipped as error:
@@ -186,18 +208,18 @@ def update(args, projects):
 
     if missing:
         print("\nNot installed: " + ", ".join(missing))
-        print(setup_hint(missing))
+        print(setup_hint(variant, missing))
     if skipped:
         print("\nSkipped steps: " + ", ".join(str(path) for path in skipped))
     if failed:
         print("\nFailed steps: " + ", ".join(str(path) for path in failed), file=sys.stderr)
         return 1
-    print("\nPreview complete." if args.dry_run else "\nCUBRID tool upkeep complete.")
+    print("\nPreview complete." if args.dry_run else f"\n{variant.subject} upkeep complete.")
     return 2 if skipped else 0
 
 
-def setup(args, projects):
-    if not require("git") or (not args.dry_run and not require("just")):
+def setup(args, projects, variant):
+    if not require(variant, "git") or (not args.dry_run and not require(variant, "just")):
         return 1
     failed, skipped, installed = [], [], []
     for project in projects:
@@ -205,7 +227,7 @@ def setup(args, projects):
         if project.path.exists() or project.path.is_symlink():
             try:
                 inspect(project.path, project.github)
-                print(f"present: {project.path} (daily-update-cubrid update refreshes it)", flush=True)
+                print(f"present: {project.path} ({variant.prog} update refreshes it)", flush=True)
             except Skipped as error:
                 print(f"SKIPPED: {project.path} exists and is preserved ({error})", flush=True)
                 skipped.append(project.name)
@@ -237,7 +259,7 @@ def setup(args, projects):
     if failed:
         print("\nFailed: " + ", ".join(failed), file=sys.stderr)
         return 1
-    print("\nPreview complete." if args.dry_run else "\nCUBRID tool setup complete.")
+    print("\nPreview complete." if args.dry_run else f"\n{variant.subject} setup complete.")
     return 2 if skipped else 0
 
 
@@ -261,8 +283,8 @@ def describe(project):
                   "behind": behind, "ahead": ahead}
 
 
-def status(args, projects):
-    if not require("git"):
+def status(args, projects, variant):
+    if not require(variant, "git"):
         return 1
     rows = [describe(project) for project in projects]
     if args.json:
@@ -274,28 +296,38 @@ def status(args, projects):
     missing = [row["name"] for row in rows if row["state"] == "not-installed"]
     if missing:
         print(f"\n{len(missing)} not installed")
-        print(setup_hint(missing))
+        print(setup_hint(variant, missing))
     return 0
 
 
-def main(argv=None):
-    cli = parser()
+def main(argv=None, variant=CUBRID):
+    cli = parser(variant)
     args = cli.parse_args(normalize(list(sys.argv[1:] if argv is None else argv)))
     try:
-        projects = inventory.load(args.inventory)
+        projects = inventory.load(args.inventory, variant.resource)
     except (OSError, ValueError) as error:
         source = args.inventory or "bundled inventory"
-        print(f"daily-update-cubrid: invalid inventory {source}: {error}", file=sys.stderr)
+        print(f"{variant.prog}: invalid inventory {source}: {error}", file=sys.stderr)
         return 1
     if args.command == "update":
-        return update(args, projects)
+        return update(args, projects, variant)
     projects = select(cli, projects, args.names)
-    return setup(args, projects) if args.command == "setup" else status(args, projects)
+    if args.command == "setup":
+        return setup(args, projects, variant)
+    return status(args, projects, variant)
+
+
+def run(variant):
+    try:
+        sys.exit(main(variant=variant))
+    except KeyboardInterrupt:
+        print(f"\n{variant.prog}: interrupted", file=sys.stderr)
+        sys.exit(130)
 
 
 def entry():
-    try:
-        sys.exit(main())
-    except KeyboardInterrupt:
-        print("\ndaily-update-cubrid: interrupted", file=sys.stderr)
-        sys.exit(130)
+    run(CUBRID)
+
+
+def entry_dev2():
+    run(DEV2)

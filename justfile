@@ -2,7 +2,7 @@
 default:
     @just --list
 
-# Install the daily CUBRID updater (uv tool), cubrid-static-check, and cubrid-dev2-members, then link bin/ commands.
+# Install the daily CUBRID and dev2 updaters (one uv tool), cubrid-static-check, and cubrid-dev2-members, then link bin/ commands.
 sync:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -10,8 +10,10 @@ sync:
     install -d -- "$install_dir"
     # --force replaces the pre-uv copy installed with install(1).
     UV_TOOL_BIN_DIR="$install_dir" uv tool install --reinstall --force ./tools/daily-update-cubrid
-    "$install_dir/daily-update-cubrid" --help >/dev/null
-    printf 'Installed %s/daily-update-cubrid\n' "$install_dir"
+    for updater in daily-update-cubrid daily-update-cubrid-dev2; do
+      "$install_dir/$updater" --help >/dev/null
+      printf 'Installed %s/%s\n' "$install_dir" "$updater"
+    done
     install -m 755 -- static-analysis/static-check/cubrid-static-check "$install_dir/cubrid-static-check"
     "$install_dir/cubrid-static-check" --help >/dev/null
     printf 'Installed %s/cubrid-static-check\n' "$install_dir"
@@ -43,12 +45,19 @@ check:
     exec bin/my-cubrid-link-bin --source "$primary/bin" \
       --dest "${DAILY_UPDATE_CUBRID_BIN_DIR:-$HOME/.local/bin}" --exclude cubrid-dev2-members --check
 
-# Refresh the installed updater, then run the CUBRID part of general daily upkeep.
+# Refresh the installed updaters, then run the CUBRID and dev2 parts of general daily upkeep.
 daily-update: sync
     #!/usr/bin/env bash
-    set -euo pipefail
+    set -uo pipefail
     install_dir="${DAILY_UPDATE_CUBRID_BIN_DIR:-$HOME/.local/bin}"
-    exec "$install_dir/daily-update-cubrid" update --skip-dotfiles
+    # Run both even when the first fails; report the worse result (failure > skip > success).
+    "$install_dir/daily-update-cubrid" update --skip-dotfiles; cubrid=$?
+    "$install_dir/daily-update-cubrid-dev2" update; dev2=$?
+    for code in "$cubrid" "$dev2"; do
+      case "$code" in 0|2) ;; *) exit "$code" ;; esac
+    done
+    [[ "$cubrid" == 2 || "$dev2" == 2 ]] && exit 2
+    exit 0
 
 # Run the daily-update-cubrid tests against the current source.
 test-daily-update-cubrid:

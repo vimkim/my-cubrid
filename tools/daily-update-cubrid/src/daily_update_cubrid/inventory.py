@@ -21,13 +21,13 @@ class Project:
         return f"https://github.com/{self.github}.git"
 
 
-def default_text():
-    return resources.files(__package__).joinpath("inventory.toml").read_text()
+def default_text(resource="inventory.toml"):
+    return resources.files(__package__).joinpath(resource).read_text()
 
 
-def load(path=None):
+def load(path=None, resource="inventory.toml"):
     """Parse and validate the whole inventory before any command runs."""
-    text = default_text() if path is None else Path(path).expanduser().read_text()
+    text = default_text(resource) if path is None else Path(path).expanduser().read_text()
     data = tomllib.loads(text)
     if set(data) != {"projects"} or not isinstance(data["projects"], list):
         raise ValueError("expected a projects array of tables")

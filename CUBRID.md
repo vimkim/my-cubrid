@@ -97,8 +97,9 @@ inventory, `tools/daily-update-cubrid/src/daily_update_cubrid/inventory-dev2.tom
 It lists checkouts that serve a dev2 site or run a dev2 service:
 `cubrid-dev2-site` (the portal at `http://192.168.4.2:9999/`),
 `cubrid-dev2-pr-calendar` (moved here from `daily-update-cubrid` on 2026-12-01),
-`cubrid-dev2-ai-monitor`, `cubrid-gha-monitor`, `dev2.vimkim.dev`, and
-`cubrid-teams-dev2bot`. It has the same `update`, `setup`, and `status`
+`cubrid-dev2-ai-monitor`, `cubrid-gha-monitor`, `dev2.vimkim.dev`,
+`cubrid-teams-dev2bot`, and `cubrid-my-prs` (the 내 PR dashboard at
+`http://192.168.4.2:8771/`, added 2026-12-01). It has the same `update`, `setup`, and `status`
 commands and checkout guards, but never runs the dotfiles step and has no
 `--skip-dotfiles` option. Each entry's `just sync` installs what the running
 code needs, then restarts that checkout's services only if they are already

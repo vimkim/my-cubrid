@@ -660,10 +660,11 @@ class DailyUpdateTest(unittest.TestCase):
             str(self.home / "gh/cubrid-gha-monitor"),
             str(self.home / "gh/dev2.vimkim.dev"),
             str(self.home / "gh/cubrid-teams-dev2bot"),
+            str(self.home / "gh/cubrid-my-prs"),
         ])
         status = self.run_cli("status", dev2=True)
         self.assertEqual(status.returncode, 0, status.stderr)
-        self.assertIn("6 not installed", status.stdout)
+        self.assertIn("7 not installed", status.stdout)
         self.assertIn("→ daily-update-cubrid-dev2 setup cubrid-dev2-site", status.stdout)
 
     def test_dev2_update_syncs_sites_without_dotfiles(self):
@@ -674,6 +675,7 @@ class DailyUpdateTest(unittest.TestCase):
             "cubrid-gha-monitor": "gh/cubrid-gha-monitor",
             "dev2.vimkim.dev": "gh/dev2.vimkim.dev",
             "cubrid-teams-dev2bot": "gh/cubrid-teams-dev2bot",
+            "cubrid-my-prs": "gh/cubrid-my-prs",
         }
         for tool, relative in tools.items():
             self.advance(self.project(tool, relative=relative))
@@ -701,7 +703,7 @@ class DailyUpdateTest(unittest.TestCase):
         env.pop("PYTHONPATH")
         subprocess.run([UV, "tool", "install", "--offline", "--reinstall", str(TOOL)],
                        env=env, check=True, capture_output=True, text=True, timeout=120)
-        for name, count in (("daily-update-cubrid", 18), ("daily-update-cubrid-dev2", 6)):
+        for name, count in (("daily-update-cubrid", 18), ("daily-update-cubrid-dev2", 7)):
             installed = bin_dir / name
             for args in (["--help"], ["status", "--json"]):
                 result = subprocess.run([str(installed), *args], env=env, cwd=self.root,

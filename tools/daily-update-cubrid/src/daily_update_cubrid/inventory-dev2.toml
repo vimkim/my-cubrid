@@ -34,3 +34,8 @@ github = "vimkim/dev2.vimkim.dev"
 name = "cubrid-teams-dev2bot"
 path = "~/gh/cubrid-teams-dev2bot"
 github = "vimkim/cubrid-teams-dev2bot"
+
+[[projects]]
+name = "cubrid-my-prs"
+path = "~/gh/cubrid-my-prs"
+github = "vimkim/cubrid-my-prs"

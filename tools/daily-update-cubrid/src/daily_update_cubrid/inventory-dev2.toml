@@ -39,3 +39,8 @@ github = "vimkim/cubrid-teams-dev2bot"
 name = "my-cubrid-prs"
 path = "~/gh/my-cubrid-prs"
 github = "vimkim/my-cubrid-prs"
+
+[[projects]]
+name = "cubrid-tc-health"
+path = "~/gh/cubrid-tc-health"
+github = "vimkim/cubrid-tc-health"

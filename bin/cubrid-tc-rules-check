@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Run cubrid-tc-rules-check from the installed cubrid-common skill (source: vimkim/my-cubrid-skills).
+# It checks the SQL TCs that a tc/pr-<N> branch adds or changes against sql/rules/writing-rules.md.
+# Override the skill directory with CUBRID_COMMON_DIR.
+set -euo pipefail
+common_dir="${CUBRID_COMMON_DIR:-$HOME/.agents/skills/cubrid-common}"
+checker="$common_dir/scripts/cubrid-tc-rules-check"
+if [[ ! -x "$checker" ]]; then
+  printf 'cubrid-tc-rules-check: %s not found; run `just sync` in my-cubrid-skills or set CUBRID_COMMON_DIR\n' "$checker" >&2
+  exit 2
+fi
+exec "$checker" "$@"

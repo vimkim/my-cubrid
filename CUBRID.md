@@ -107,8 +107,12 @@ installed via `just sync`; renamed from `cubrid-my-prs` on 2026-12-01), and
 commands and checkout guards, but never runs the dotfiles step and has no
 `--skip-dotfiles` option. Each entry's `just sync` installs what the running
 code needs, then restarts that checkout's services only if they are already
-running; stopped services stay stopped. `just sync` never rewrites unit files,
-bindings, or boot settings. `cubrid-teams-dev2-vimkim-bot` stays in
+running; stopped services stay stopped. An inventory `update` runs `just sync`
+only when the fast-forward moved the checkout's HEAD, so a day with no new commits
+restarts nothing; explicit `DIRECTORY` arguments and `setup` always run it.
+A sync that failed after a fast-forward is not retried on the next quiet day:
+run `daily-update-cubrid-dev2 update ~/gh/<site>` to rerun it. `just sync` never
+rewrites unit files, bindings, or boot settings. `cubrid-teams-dev2-vimkim-bot` stays in
 `daily-update-cubrid`: it is a CLI, not a dev2 site.
 To register a new dev2 site on the portal and in this inventory, use the
 `cubrid-dev2-site-register` skill bundled in `~/gh/cubrid-dev2-site`.

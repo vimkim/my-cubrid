@@ -74,8 +74,17 @@ def divergence(project):
     return int(behind), int(ahead)
 
 
+def head(project):
+    result = git(project, "rev-parse", "--verify", "HEAD")
+    if result.returncode:
+        raise Failed("cannot read HEAD")
+    return result.stdout.strip()
+
+
 def refresh(project, *, github=None, dry_run=False):
+    """Fetch and fast-forward; return whether HEAD moved (None for a dry run)."""
     inspect(project, github)
+    before = None if dry_run else head(project)
     commands = (
         ["git", "fetch", "--", "origin", "refs/heads/main:refs/remotes/origin/main"],
         ["git", "merge", "--ff-only", "--", "origin/main"],
@@ -92,6 +101,7 @@ def refresh(project, *, github=None, dry_run=False):
                 raise Failed("cannot compare checkout with origin/main")
         if subprocess.run(command, cwd=project, check=False, env=_git_env()).returncode:
             raise Failed(f"{command[1]} failed")
+    return None if dry_run else head(project) != before
 
 
 def clone(url, path, *, dry_run=False):

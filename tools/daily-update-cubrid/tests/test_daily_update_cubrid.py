@@ -688,6 +688,60 @@ class DailyUpdateTest(unittest.TestCase):
         self.assertNotIn("dotfiles", result.stdout)
         self.assertFalse(self.dotfiles_log.exists())
 
+    def test_dev2_inventory_update_skips_recipe_when_head_is_unchanged(self):
+        moved = self.project("moved", relative="gh/moved")
+        still = self.project("still", relative="gh/still")
+        self.advance(moved)
+        inventory = self.inventory("moved", "still")
+        result = self.run_cli("--inventory", inventory, dev2=True,
+                              env=dict(self.env, DAILY_UPDATE_TEST_REVISION="after"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.log.read_text(), "moved\n")
+        self.assertIn("moved: updated", result.stdout)
+        self.assertIn("still: unchanged; sync not run", result.stdout)
+        self.assertEqual((moved / "revision").read_text(), "after")
+        # A second run finds nothing new and runs no recipe.
+        self.log.unlink()
+        result = self.run_cli("--inventory", inventory, dev2=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(self.log.exists())
+        self.assertIn("moved: unchanged; sync not run", result.stdout)
+        self.assertIn("dev2 site upkeep complete.", result.stdout)
+
+    def test_dev2_unchanged_checkout_still_honors_guards(self):
+        still = self.project("still", relative="gh/still")
+        (still / "untracked").write_text("x")
+        result = self.run_cli("--inventory", self.inventory("still"), dev2=True)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("dirty checkout", result.stdout)
+        self.assertNotIn("unchanged", result.stdout)
+        self.assertFalse(self.log.exists())
+
+    def test_dev2_explicit_directories_always_run_sync(self):
+        still = self.project("still", relative="gh/still")
+        inventory = self.inventory("still")
+        result = self.run_cli("--inventory", inventory, still, dev2=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.log.read_text(), "still\n")
+        self.assertNotIn("unchanged", result.stdout)
+
+    def test_dev2_dry_run_shows_recipe_and_condition(self):
+        still = self.project("still", relative="gh/still")
+        self.advance(still)
+        result = self.run_cli("--dry-run", "--inventory", self.inventory("still"), dev2=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("./justfile sync", result.stdout)
+        self.assertIn("runs only if the fast-forward moves HEAD", result.stdout)
+        self.assertEqual((still / "revision").read_text(), "before")
+        self.assertFalse(self.log.exists())
+
+    def test_cubrid_inventory_update_runs_recipe_even_when_unchanged(self):
+        self.project("still", relative="gh/still")
+        result = self.run_cli("--skip-dotfiles", "--inventory", self.inventory("still"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.log.read_text(), "still\n")
+        self.assertNotIn("unchanged", result.stdout)
+
     def test_dev2_has_no_dotfiles_option_and_names_itself(self):
         result = self.run_cli("--skip-dotfiles", dev2=True)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)

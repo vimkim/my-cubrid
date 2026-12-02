@@ -23,10 +23,15 @@ class Variant:
     subject: str
     resource: str
     dotfiles: bool
+    # Inventory updates skip the recipe when the fast-forward leaves HEAD unchanged.
+    skip_unchanged: bool = False
 
 
 CUBRID = Variant("daily-update-cubrid", "CUBRID tool", "inventory.toml", dotfiles=True)
-DEV2 = Variant("daily-update-cubrid-dev2", "dev2 site", "inventory-dev2.toml", dotfiles=False)
+DEV2 = Variant(
+    "daily-update-cubrid-dev2", "dev2 site", "inventory-dev2.toml", dotfiles=False,
+    skip_unchanged=True,
+)
 
 
 def parser(variant=CUBRID):
@@ -63,6 +68,12 @@ def parser(variant=CUBRID):
             ("Refresh and apply dotfiles, then fetch" if variant.dotfiles else "Fetch")
             + ", fast-forward, and install existing checkouts. Missing inventory "
             "checkouts are reported as not installed; this command never clones."
+            + (
+                " Inventory checkouts whose HEAD the fast-forward leaves unchanged "
+                "skip their recipe; DIRECTORY arguments always run sync."
+                if variant.skip_unchanged
+                else ""
+            )
         ),
     )
     update.add_argument(
@@ -167,6 +178,8 @@ def update(args, projects, variant):
     if (not args.dry_run and not require(variant, "just")) or not require(variant, "git"):
         return 1
 
+    # Explicit DIRECTORY runs always run their recipe.
+    skip_unchanged = variant.skip_unchanged and not args.projects
     failed, skipped, missing = [], [], []
     if variant.dotfiles and not args.skip_dotfiles:
         try:
@@ -190,11 +203,18 @@ def update(args, projects, variant):
             continue
         print(f"cd {shlex.quote(str(path))}", flush=True)
         try:
-            refresh(path, github=project.github if project else None, dry_run=args.dry_run)
+            changed = refresh(path, github=project.github if project else None,
+                              dry_run=args.dry_run)
             # Refresh can remove the recipe. Never discover a parent justfile.
             if not (path / "justfile").is_file():
                 raise Failed("missing local justfile after refresh")
-            run_recipe(path, project.recipe if project else "sync", dry_run=args.dry_run)
+            recipe = project.recipe if project else "sync"
+            if skip_unchanged and changed is False:
+                print(f"{path.name}: unchanged; {recipe} not run", flush=True)
+                continue
+            run_recipe(path, recipe, dry_run=args.dry_run)
+            if skip_unchanged and args.dry_run:
+                print(f"# {recipe} runs only if the fast-forward moves HEAD", flush=True)
         except Skipped as error:
             print(f"SKIPPED: {error}", flush=True)
             skipped.append(path)

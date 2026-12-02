@@ -1,5 +1,6 @@
 """Guarded inspection, refresh, and clone of independent tool checkouts."""
 
+import os
 import shlex
 import subprocess
 from pathlib import Path
@@ -13,12 +14,18 @@ class Failed(Exception):
     """An operation failed."""
 
 
+def _git_env():
+    """Return a non-interactive environment for git subprocesses."""
+    return {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+
+
 def git(project, *args):
     return subprocess.run(
         ["git", "-C", str(project), *args],
         check=False,
         capture_output=True,
         text=True,
+        env=_git_env(),
     )
 
 
@@ -83,7 +90,7 @@ def refresh(project, *, github=None, dry_run=False):
                 raise Skipped("ahead or diverged checkout")
             if ancestor.returncode:
                 raise Failed("cannot compare checkout with origin/main")
-        if subprocess.run(command, cwd=project, check=False).returncode:
+        if subprocess.run(command, cwd=project, check=False, env=_git_env()).returncode:
             raise Failed(f"{command[1]} failed")
 
 
@@ -93,7 +100,7 @@ def clone(url, path, *, dry_run=False):
     if dry_run:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    if subprocess.run(command, check=False).returncode:
+    if subprocess.run(command, check=False, env=_git_env()).returncode:
         raise Failed("clone failed")
 
 

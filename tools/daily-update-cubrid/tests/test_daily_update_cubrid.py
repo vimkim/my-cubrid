@@ -745,7 +745,108 @@ class DailyUpdateTest(unittest.TestCase):
         self.assertEqual(self.log.read_text(), "still\n")
         self.assertNotIn("unchanged", result.stdout)
 
+    def test_update_install_missing_clones_missing_updates_present_and_preserves_dirty(self):
+        present = self.project("present", relative="gh/present")
+        self.advance(present)
+        dirty = self.project("dirty", relative="gh/dirty")
+        (dirty / "scratch").write_text("keep")
+        missing = self.published("missing")
+        self.advance(missing)
+        inventory = self.inventory("present", "missing", "dirty")
+        result = self.run_cli(
+            "--skip-dotfiles", "--install-missing", "--inventory", inventory,
+            env=dict(self.env, DAILY_UPDATE_TEST_REVISION="after"),
+        )
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertEqual(self.log.read_text().splitlines(), ["present", "missing"])
+        self.assertIn("Installed: missing", result.stdout)
+        self.assertIn("dirty checkout", result.stdout)
+        self.assertEqual((dirty / "scratch").read_text(), "keep")
+        cloned = self.home / "gh/missing"
+        self.assertEqual(self.git(cloned, "rev-parse", "--abbrev-ref", "@{upstream}"), "origin/main")
+        self.assertEqual((cloned / "revision").read_text(), "after")
+
+    def test_update_install_missing_dry_run_previews_without_mutating(self):
+        self.published("preview")
+        inventory = self.inventory("preview")
+        result = self.run_cli("--skip-dotfiles", "--install-missing", "--dry-run", "--inventory", inventory)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("git clone --branch main --origin origin -- https://github.com/vimkim/preview.git", result.stdout)
+        self.assertIn("./justfile sync", result.stdout)
+        self.assertFalse((self.home / "gh").exists())
+        self.assertFalse(self.log.exists())
+
+    def test_update_install_missing_preserves_occupied_and_isolates_failures(self):
+        occupied = self.home / "gh/occupied"
+        occupied.mkdir(parents=True)
+        (occupied / "notes").write_text("keep")
+        broken_link = self.home / "gh/broken"
+        broken_link.symlink_to(self.root / "nonexistent")
+        self.published("works")
+        inventory = self.inventory("occupied", "broken", "unpublished", "works")
+        result = self.run_cli("--skip-dotfiles", "--install-missing", "--inventory", inventory)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("missing project directory or local justfile", result.stdout)
+        self.assertIn("clone failed", result.stdout)
+        self.assertIn("Installed: works", result.stdout)
+        self.assertEqual((occupied / "notes").read_text(), "keep")
+        self.assertTrue(broken_link.is_symlink())
+        self.assertEqual(self.log.read_text(), "works\n")
+        self.assertFalse((self.home / "gh/unpublished").exists())
+
+    def test_update_install_missing_dev2_runs_recipe_for_fresh_clone(self):
+        self.project("still", relative="gh/still")
+        self.published("newsite")
+        inventory = self.inventory("still", "newsite")
+        result = self.run_cli("--install-missing", "--inventory", inventory, dev2=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.log.read_text(), "newsite\n")
+        self.assertIn("still: unchanged; sync not run", result.stdout)
+        self.assertIn("Installed: newsite", result.stdout)
+
+    def test_update_install_missing_rejected_on_setup_and_status(self):
+        inventory = self.inventory("alpha")
+        for command in ("setup", "status"):
+            with self.subTest(command=command):
+                result = self.run_cli(command, "--install-missing", "--inventory", inventory)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
+    def test_daily_update_wrapper_propagates_install_missing_only_to_cubrid(self):
+        wrapper = ROOT / "utils/daily-update.sh"
+        bin_dir = self.root / "wrapper-bin"
+        bin_dir.mkdir()
+        call_log = self.root / "wrapper-calls.log"
+        for name in ("daily-update-cubrid", "daily-update-cubrid-dev2"):
+            stub = bin_dir / name
+            stub.write_text(f'#!/bin/sh\nprintf "%s:%s\\n" {shlex.quote(name)} "$*" >> "$WRAPPER_LOG"\n')
+            stub.chmod(0o755)
+        base_env = dict(self.env, DAILY_UPDATE_CUBRID_BIN_DIR=str(bin_dir), WRAPPER_LOG=str(call_log))
+        cases = (
+            ("default", {}, []),
+            ("env-zero", {"DAILY_UPDATE_INSTALL_MISSING": "0"}, []),
+            ("env-one", {"DAILY_UPDATE_INSTALL_MISSING": "1"}, []),
+            ("cli-flag", {}, ["--install-missing"]),
+        )
+        for label, extra_env, args in cases:
+            with self.subTest(label=label):
+                call_log.unlink(missing_ok=True)
+                env = dict(base_env)
+                env.pop("DAILY_UPDATE_INSTALL_MISSING", None)
+                env.update(extra_env)
+                result = subprocess.run([str(wrapper), *args], env=env, capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                expected_cubrid = (
+                    "daily-update-cubrid:update --skip-dotfiles --install-missing"
+                    if label in ("env-one", "cli-flag")
+                    else "daily-update-cubrid:update --skip-dotfiles"
+                )
+                self.assertEqual(call_log.read_text().splitlines(), [
+                    expected_cubrid,
+                    "daily-update-cubrid-dev2:update",
+                ])
+
     def test_dev2_has_no_dotfiles_option_and_names_itself(self):
+
         result = self.run_cli("--skip-dotfiles", dev2=True)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn("daily-update-cubrid-dev2", result.stderr)

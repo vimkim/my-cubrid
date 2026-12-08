@@ -67,7 +67,8 @@ def parser(variant=CUBRID):
         description=(
             ("Refresh and apply dotfiles, then fetch" if variant.dotfiles else "Fetch")
             + ", fast-forward, and install existing checkouts. Missing inventory "
-            "checkouts are reported as not installed; this command never clones."
+            "checkouts are reported as not installed unless --install-missing is given, "
+            "in which case they are cloned on main and their recipe is run."
             + (
                 " Inventory checkouts whose HEAD the fast-forward leaves unchanged "
                 "skip their recipe; DIRECTORY arguments always run sync."
@@ -82,6 +83,11 @@ def parser(variant=CUBRID):
         type=Path,
         metavar="DIRECTORY",
         help="project directories (replaces the inventory; their recipe is sync)",
+    )
+    update.add_argument(
+        "--install-missing",
+        action="store_true",
+        help="clone missing inventory checkouts on main and run their recipe instead of skipping",
     )
     action = update.add_mutually_exclusive_group()
     action.add_argument("--list", action="store_true", help="list selected checkouts")
@@ -166,6 +172,17 @@ def update_dotfiles(*, dry_run=False):
         raise Failed(f"daily-update --dotfiles-only exited {result.returncode}")
 
 
+def _clone_and_install(project, *, dry_run=False):
+    """Clone a missing project on main and run its installation recipe."""
+    clone(project.url, project.path, dry_run=dry_run)
+    if dry_run:
+        print(shlex.join(["just", "--justfile", "./justfile", project.recipe]), flush=True)
+        return False
+    run_recipe(project.path, project.recipe)
+    print(f"{project.name}: installed", flush=True)
+    return True
+
+
 def update(args, projects, variant):
     known = {project.path: project for project in projects}
     paths = args.projects or list(known)
@@ -180,7 +197,7 @@ def update(args, projects, variant):
 
     # Explicit DIRECTORY runs always run their recipe.
     skip_unchanged = variant.skip_unchanged and not args.projects
-    failed, skipped, missing = [], [], []
+    failed, skipped, missing, installed = [], [], [], []
     if variant.dotfiles and not args.skip_dotfiles:
         try:
             update_dotfiles(dry_run=args.dry_run)
@@ -194,8 +211,19 @@ def update(args, projects, variant):
         project = known.get(path)
         print(f"\n── {path.name} ──", flush=True)
         if project and not path.exists() and not path.is_symlink():
-            print("NOT INSTALLED: no checkout (setup clones it)", flush=True)
-            missing.append(project.name)
+            if not args.install_missing:
+                print("NOT INSTALLED: no checkout (setup clones it)", flush=True)
+                missing.append(project.name)
+                continue
+            try:
+                if _clone_and_install(project, dry_run=args.dry_run):
+                    installed.append(project.name)
+            except Skipped as error:
+                print(f"SKIPPED: {error}", flush=True)
+                skipped.append(path)
+            except (Failed, OSError) as error:
+                print(f"FAILED: {error}", flush=True)
+                failed.append(path)
             continue
         if not path.is_dir() or not (path / "justfile").is_file():
             print(f"FAILED: missing project directory or local justfile: {path}", flush=True)
@@ -226,6 +254,8 @@ def update(args, projects, variant):
         if not args.dry_run:
             print(f"{path.name}: updated", flush=True)
 
+    if installed:
+        print("\nInstalled: " + ", ".join(installed))
     if missing:
         print("\nNot installed: " + ", ".join(missing))
         print(setup_hint(variant, missing))
@@ -256,11 +286,8 @@ def setup(args, projects, variant):
                 failed.append(project.name)
             continue
         try:
-            clone(project.url, project.path, dry_run=args.dry_run)
-            if args.dry_run:
-                print(shlex.join(["just", "--justfile", "./justfile", project.recipe]), flush=True)
-                continue
-            run_recipe(project.path, project.recipe)
+            if _clone_and_install(project, dry_run=args.dry_run):
+                installed.append(project.name)
         except Skipped as error:
             print(f"SKIPPED: {error}", flush=True)
             skipped.append(project.name)
@@ -269,8 +296,6 @@ def setup(args, projects, variant):
             print(f"FAILED: {error}", flush=True)
             failed.append(project.name)
             continue
-        print(f"{project.name}: installed", flush=True)
-        installed.append(project.name)
 
     if installed:
         print("\nInstalled: " + ", ".join(installed))

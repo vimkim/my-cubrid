@@ -34,7 +34,9 @@ The tool list is the bundled TOML inventory
 - `daily-update-cubrid [update]` first refreshes and applies dotfiles through
   `daily-update --dotfiles-only`, then fetches `origin/main`, fast-forwards each
   eligible checkout, and runs its recipe. A missing inventory checkout is
-  reported as not installed with a `setup` hint; it neither fails nor clones.
+  reported as not installed with a `setup` hint; it neither fails nor clones
+  unless `--install-missing` is passed (which clones missing inventory checkouts
+  on `main` and runs their recipe while preserving dirty or occupied paths).
   Positional directories replace the inventory and use `just sync`; a missing
   directory there is a failure. `--list` lists checkout paths; `--dry-run`
   previews commands without fetching, merging, installing, or running dotfiles.
@@ -57,8 +59,10 @@ general daily upkeep complete or load its project inventory.
 The general `daily-update` refreshes the clean primary `~/my-cubrid` checkout
 and runs `just daily-update` here when its machine enables the `cubrid`
 profile. That recipe installs the freshly fetched updaters through `just sync`,
-then runs `daily-update-cubrid update --skip-dotfiles` and then
-`daily-update-cubrid-dev2 update`. The second runs even when the first fails;
+then runs `daily-update-cubrid update --skip-dotfiles` (adding `--install-missing`
+when `DAILY_UPDATE_INSTALL_MISSING=1`, set by `daily-update --install-missing`)
+and then `daily-update-cubrid-dev2 update` (never passing `--install-missing`,
+since dev2 sites are server-specific). The second runs even when the first fails;
 the recipe exits with the worse result (failure, then skip, then success).
 This avoids a second dotfiles application. Skips and failures propagate to the general daily
 summary. Disable the `cubrid` profile on a machine (see vimkim/dotfiles
@@ -105,8 +109,8 @@ installed via `just sync`; renamed from `cubrid-my-prs` on 2026-12-01), and
 `http://192.168.4.2:8772/`, REST API, CLI `cubrid-tc-health`, and bundled skill
 `cubrid-tc-health` installed via `just sync`), and `cubrid-dev2-sos` (the dev2
 server load and allowlisted Podman container recovery dashboard at
-`http://192.168.4.2:8773/`). It has the same `update`, `setup`, and `status`
-commands and checkout guards, but never runs the dotfiles step and has no
+`http://192.168.4.2:8773/`). It has the same `update` (including `--install-missing`),
+`setup`, and `status` commands and checkout guards, but never runs the dotfiles step and has no
 `--skip-dotfiles` option. Each entry's `just sync` installs what the running
 code needs, then restarts that checkout's services only if they are already
 running; stopped services stay stopped. An inventory `update` runs `just sync`

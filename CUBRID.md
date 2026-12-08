@@ -103,7 +103,9 @@ It lists checkouts that serve a dev2 site or run a dev2 service:
 installed via `just sync`; renamed from `cubrid-my-prs` on 2026-12-01), and
 `cubrid-tc-health` (the CUBRID develop TC health dashboard at
 `http://192.168.4.2:8772/`, REST API, CLI `cubrid-tc-health`, and bundled skill
-`cubrid-tc-health` installed via `just sync`). It has the same `update`, `setup`, and `status`
+`cubrid-tc-health` installed via `just sync`), and `cubrid-dev2-sos` (the dev2
+server load and allowlisted Podman container recovery dashboard at
+`http://192.168.4.2:8773/`). It has the same `update`, `setup`, and `status`
 commands and checkout guards, but never runs the dotfiles step and has no
 `--skip-dotfiles` option. Each entry's `just sync` installs what the running
 code needs, then restarts that checkout's services only if they are already

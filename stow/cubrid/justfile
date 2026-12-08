@@ -39,96 +39,140 @@ mod oos '.just/oos.just'
 mod? local 'local.just'
 
 # Create a sibling worktree and same-named branch from the current HEAD.
+[group('worktree')]
 worktree name:
     cubrid-worktree-add.sh "{{ name }}" "{{ name }}" HEAD
 
 # Create a sibling worktree with a separately named branch based on an existing ref.
+[group('worktree')]
 worktree-as name new_branch base:
     cubrid-worktree-add.sh "{{ name }}" "{{ new_branch }}" "{{ base }}"
 
 # Prepare this worktree's personal build environment.
+[group('setup')]
 prepare: core::prepare
 
 # Prepare this worktree with the default GCC debug preset.
+[group('setup')]
 prepare-debug-gcc: preset-debug-gcc prepare
 
 # Configure the selected CMake preset.
+[group('setup')]
 configure: core::configure
 
 # Select native compilation commands for clangd.
+[group('setup')]
 clangd mode: (core::clangd mode)
 
+# Select server compilation commands for clangd.
+[group('setup')]
+clangd-server: (core::clangd "server")
+
+# Select standalone compilation commands for clangd.
+[group('setup')]
+clangd-sa: (core::clangd "sa")
+
+# Select client-server compilation commands for clangd.
+[group('setup')]
+clangd-cs: (core::clangd "cs")
+
 # Refresh the selected clangd compilation database.
+[group('setup')]
 clangd-refresh: core::clangd-refresh
 
 # Show the selected clangd mode and freshness.
+[group('setup')]
 clangd-status: core::clangd-status
 
 # Set any valid CMake configure preset for this worktree.
+[group('setup')]
 preset mode: (core::preset-set mode)
 
 # Select the commonly used GCC debug preset.
+[group('setup')]
 preset-debug-gcc: (core::preset-set "debug_gcc")
 
 # Select the GCC release preset for benchmarks, with unit tests disabled.
+[group('setup')]
 preset-release-gcc: (core::preset-set "release_gcc")
 
 # Build artifacts and capture the complete log without installing.
+[group('build')]
 build: core::build
 
 # Install existing build artifacts when the installation is idle.
+[group('build')]
 install: core::install
 
 # Build and install; --stop-runtime explicitly stops services before installation.
+[group('build')]
 [positional-arguments]
 build-and-install *args:
     just core::build-and-install "$@"
 
 # Configure and build artifacts without installing.
+[group('build')]
 configure-build: core::configure core::build
 
 # Configure, build and install the selected preset.
+[group('build')]
 [positional-arguments]
 configure-build-and-install *args:
     just core::configure-build-and-install "$@"
 
-# Run configured ctest tests while holding the runtime lock.
-ctest: core::ctest
-
-# Run the currently configured test suite. This is intentionally ctest-only.
-test: core::test
-
-# Build, then run the currently configured test suite.
-build-test: core::build-test
-
-# Build, install, then run the currently configured test suite.
-build-and-install-test: core::build-and-install-test
-
 # Build first, then wait up to `timeout` seconds for an idle installation and install.
+[group('build')]
 build-and-install-wait timeout='300': (core::build-and-install-wait timeout)
 
 # Wait up to `timeout` seconds for an idle runtime, then install.
+[group('build')]
 install-wait timeout='300': (core::install-wait timeout)
 
+# Run configured ctest tests while holding the runtime lock.
+[group('test')]
+ctest: core::ctest
+
+# Run the currently configured test suite. This is intentionally ctest-only.
+[group('test')]
+test: core::test
+
+# Build, then run the currently configured test suite.
+[group('test')]
+build-test: core::build-test
+
+# Build, install, then run the currently configured test suite.
+[group('test')]
+build-and-install-test: core::build-and-install-test
+
 # Show the live owners of the selected build and runtime locks.
+[group('locks')]
 locks: core::locks
 
 # Show held coordinator locks in this user's runtime namespace.
+[group('locks')]
 locks-all: core::locks-all
 
 # Export the selected lock status and live owners as JSON.
+[group('locks')]
 locks-json: core::locks-json
 
+# Disable the double-write buffer in the selected cubrid.conf.
+[group('config')]
 dwb-off:
     "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-build-coordinator.sh" runtime 300 -- ini.sh -s common "${CUBRID_CONF_FILE:-$CUBRID/conf/cubrid.conf}" double_write_buffer_size 0
 
+# Show double_write_buffer_size from the selected cubrid.conf.
+[group('config')]
 dwb-get:
     "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-build-coordinator.sh" runtime 300 -- ini.sh -s common "${CUBRID_CONF_FILE:-$CUBRID/conf/cubrid.conf}" double_write_buffer_size
 
+# Show open pull request status for the current user.
+[group('config')]
 cubrid-pr-status:
     cubrid-pr-status
 
 # Edit the selected installation's cubrid.conf in the terminal.
+[group('config')]
 [no-cd]
 [positional-arguments]
 cubrid-conf-tui *args:

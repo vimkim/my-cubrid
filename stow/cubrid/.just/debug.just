@@ -21,22 +21,12 @@ csql-sa:
 # Attach to a selected testdb server from this worktree and installation.
 [working-directory(justfile_directory())]
 server-interactive:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    exec "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-build-coordinator.sh" runtime 300 --database testdb -- bash -euc '
-      pid="$(${MY_CUBRID:-$HOME/my-cubrid}/bin/my-cubrid-process-select server --interactive)"
-      exec cgdb -p "$pid" "$CUBRID_BUILD_DIR/bin/cub_server"
-    '
+    exec "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-build-coordinator.sh" runtime 300 --database testdb -- bash -euc 'pid="$(${MY_CUBRID:-$HOME/my-cubrid}/bin/my-cubrid-process-select server --interactive)" && exec cgdb -p "$pid" "$CUBRID_BUILD_DIR/bin/cub_server"'
 
 # Attach to the current worktree's testdb server.
 [working-directory(justfile_directory())]
 server:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    exec "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-build-coordinator.sh" runtime 300 --database testdb -- bash -euc '
-      pid="$(${MY_CUBRID:-$HOME/my-cubrid}/bin/my-cubrid-process-select server)"
-      exec cgdb -p "$pid" "$CUBRID_BUILD_DIR/bin/cub_server"
-    '
+    exec "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-build-coordinator.sh" runtime 300 --database testdb -- bash -euc 'pid="$(${MY_CUBRID:-$HOME/my-cubrid}/bin/my-cubrid-process-select server)" && exec cgdb -p "$pid" "$CUBRID_BUILD_DIR/bin/cub_server"'
 
 # Debug client-server unloaddb.
 [working-directory(justfile_directory())]
@@ -64,12 +54,7 @@ core-csql CORE:
 # Attach to a selected testdb unloaddb from this worktree and installation.
 [working-directory(justfile_directory())]
 attach-unloaddb:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    exec "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-build-coordinator.sh" runtime 300 --database testdb -- bash -euc '
-      pid="$(${MY_CUBRID:-$HOME/my-cubrid}/bin/my-cubrid-process-select unloaddb --interactive)"
-      exec cgdb -p "$pid" "$CUBRID_BUILD_DIR/bin/cubrid"
-    '
+    exec "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-build-coordinator.sh" runtime 300 --database testdb -- bash -euc 'pid="$(${MY_CUBRID:-$HOME/my-cubrid}/bin/my-cubrid-process-select unloaddb --interactive)" && exec cgdb -p "$pid" "$CUBRID_BUILD_DIR/bin/cubrid"'
 
 # Open the most recent csql coredump through coredumpctl.
 [working-directory(justfile_directory())]

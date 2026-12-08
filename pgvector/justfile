@@ -1,244 +1,241 @@
 # Justfile for PostgreSQL operations
-###############################################################################
-# Variables (can be overridden with xxx=yyy)
-###############################################################################
 
 database := 'vimkimdb'
 table := 'items'
 
-###############################################################################
-# Setup (used only once)
-###############################################################################
+# List available PostgreSQL recipes.
+[private]
+default:
+    @just --list
 
+# Add vimkim to the postgres group and show membership.
+[group('setup')]
 add-group:
     sudo usermod -aG postgres vimkim
-    id vimkim
-    getent group postgres
-    groups
+    id vimkim && getent group postgres && groups
 
+# Adjust /var/lib/pgsql directory and file permissions for group access.
+[group('setup')]
 change-permission:
     sudo find /var/lib/pgsql -type d -exec chmod 750 {} \;
     sudo find /var/lib/pgsql -type f -exec chmod 660 {} \;
 
-###############################################################################
-# Useful
-###############################################################################
-
+# Print psql commands to enable auto_explain logging for all queries.
+[group('monitor')]
 auto-explain:
-    echo 'use below in psql'
-    LOAD 'auto_explain';
-    SET auto_explain.log_analyze = on;
-    SET auto_explain.log_min_duration = 0; -- log all queries
-    SET auto_explain.log_timing = on;
-    SET client_min_messages = 'log';
+    @printf '%s\n' "LOAD 'auto_explain';" "SET auto_explain.log_analyze = on;" "SET auto_explain.log_min_duration = 0;" "SET auto_explain.log_timing = on;" "SET client_min_messages = 'log';"
 
-###############################################################################
-# Administration (Used only daily)
-###############################################################################
-
+# Initialize PostgreSQL data directory and create the vimkim role.
+[group('admin')]
 initdb:
-    sudo mkdir -p /var/lib/pgsql/data
-    sudo chown postgres:postgres /var/lib/pgsql/data
+    sudo install -d -o postgres -g postgres /var/lib/pgsql/data
     sudo -u postgres initdb -D /var/lib/pgsql/data
     sudo -u postgres createuser --pwprompt vimkim
 
+# Recreate superuser role vimkim.
+[group('admin')]
 createuser:
     psql -U postgres -c "DROP USER vimkim;"
     psql -U postgres -c "CREATE USER vimkim WITH SUPERUSER PASSWORD 'qwfpqwfp';"
 
+# Create the vimkimdb database.
+[group('admin')]
 createdb:
     createdb vimkimdb
 
-# Backup a database
+# Backup a database.
+[group('admin')]
 backup:
     pg_dump -d {{ database }} > backup_$(date +"%Y%m%d_%H%M%S").sql
 
+# Start PostgreSQL server.
+[group('admin')]
 server-start:
     sudo -u postgres pg_ctl -D /var/lib/pgsql/data start
 
+# Stop PostgreSQL server.
+[group('admin')]
 server-stop:
     sudo -u postgres pg_ctl -D /var/lib/pgsql/data stop
 
+# Restart PostgreSQL server.
+[group('admin')]
 server-restart:
     sudo -u postgres pg_ctl -D /var/lib/pgsql/data restart
 
+# Reload PostgreSQL configuration.
+[group('admin')]
 server-reload:
     sudo -u postgres pg_ctl -D /var/lib/pgsql/data reload
 
-###############################################################################
-# Monitoring
-###############################################################################
-
+# Open an interactive psql shell against the configured database.
+[group('monitor')]
 psql:
     psql -d {{ database }}
 
-# List all tables
+# List all tables.
+[group('monitor')]
 list-tables:
     psql -d {{ database }} -c "SELECT * FROM pg_catalog.pg_tables WHERE schemaname != 'pg_catalog' AND schemaname != 'information_schema';"
 
-# Get column info for a table
+# Get column info for a table.
+[group('monitor')]
 table-info:
     psql -d {{ database }} -c "SELECT column_name, data_type, is_nullable FROM information_schema.columns WHERE table_name = '{{ table }}';"
 
-# Run a custom query
-query query:
-    psql -d {{ database }} -c "{{ query }}"
+# Run a custom query.
+[group('monitor')]
+query sql='SELECT 1;':
+    psql -d {{ database }} -c "{{ sql }}"
 
+# Preview first 5 rows and row counts of tbl1 and tbl2.
+[group('monitor')]
 count-number-of-rows:
-    psql -d {{ database }} -c "SELECT * from tbl1 limit 5;"
-    psql -d {{ database }} -c "SELECT * from tbl2 limit 5;"
-    psql -d {{ database }} -c "SELECT count(*) as tbl1_count from tbl1;"
-    psql -d {{ database }} -c "SELECT count(*) as tbl2_count from tbl2;"
+    psql -d {{ database }} -c "SELECT * from tbl1 limit 5;" -c "SELECT * from tbl2 limit 5;"
+    psql -d {{ database }} -c "SELECT count(*) as tbl1_count from tbl1;" -c "SELECT count(*) as tbl2_count from tbl2;"
 
+# Show one sample row from tbl1 and tbl2.
+[group('monitor')]
 get-one-vector-from-two-tables:
     psql -d {{ database }} -c "SELECT * from tbl1 limit 1;"
     psql -d {{ database }} -c "SELECT * from tbl2 limit 1;"
 
 # \pset pager off, or .psqlrc
+[group('monitor')]
 pager-off:
     psql -P pager-off
 
+# List indexes defined on tbl1 and tbl2.
+[group('monitor')]
 get-vector-indexes:
     psql -d {{ database }} -c "select * from pg_indexes where tablename = 'tbl1' or tablename = 'tbl2'";
 
+# Show pgtune-related PostgreSQL settings.
+[group('monitor')]
 get-pgtune-parameters:
-    psql -d {{ database }} -c "SELECT name, setting, unit, source FROM pg_settings WHERE name IN ( \
-    'max_connections', \
-    'shared_buffers', \
-    'effective_cache_size', \
-    'maintenance_work_mem', \
-    'checkpoint_completion_target', \
-    'wal_buffers', \
-    'default_statistics_target', \
-    'random_page_cost', \
-    'effective_io_concurrency', \
-    'work_mem', \
-    'huge_pages', \
-    'min_wal_size', \
-    'max_wal_size', \
-    'max_worker_processes', \
-    'max_parallel_workers_per_gather', \
-    'max_parallel_workers', \
-    'max_parallel_maintenance_workers' \
-    );"
+    "{{ source_directory() }}/../utils/pgvector-pgtune-params.sh" "{{ database }}"
 
-###############################################################################
-# Vector Load
-###############################################################################
-
+# Load two vector CSVs into tbl using the legacy vectorload script.
+[group('load')]
 deprecated-vector-load-tbl:
     uv run --directory ./vectorload vectorload.py --csv1 ../datagen/pgvector_test_data1.csv --csv2 ../datagen/pgvector_test_data2.csv --tablename tbl
 
+# Load vector CSV into tbl1.
+[group('load')]
 vector-load-tbl:
     uv run --directory ./vectorload/load_vector.py --csv ../datagen/pgvector_test_data1.csv --tablename tbl1
 
+# Cross-multiply rows in tbl up to 999000 vectors.
+[group('load')]
 amplify-vectors-tbl:
     psql -d {{ database }} -c "INSERT INTO tbl (vec1, vec2) SELECT a.vec1, a.vec2 FROM tbl a, tbl b limit 999000;"
 
-psq:
-    psql -d {{ database }} -c "
-
-###############################################################################
-# Examples
-###############################################################################
-
+# Query cosine distance on tbl (limit 1M).
+[group('benchmark')]
 select-cosine-distance:
     psql -d {{ database }} -c "select vec1 <=> vec2 as cosine_distance from tbl limit 1000000;"
 
+# Explain analyze cosine distance on tbl (limit 1M).
+[group('benchmark')]
 explain-analyze-select-cosine-distance:
     psql -d {{ database }} -c "explain (analyze, buffers, verbose) select vec1 <=> vec2 as cosine_distance from tbl limit 1000000;"
 
+# Cross-join L2 distance across tbl1.
+[group('benchmark')]
 l2-distance-1000000:
     psql -qd {{ database }} -c "select t1.id, t2.id, t1.embedding <-> t2.embedding as l2_distance from tbl1 t1 cross join tbl1 t2;"
 
+# Cross-join L1 distance across tbl1.
+[group('benchmark')]
 l1-distance-1000000:
     psql -qd {{ database }} -c "select t1.id, t2.id, t1.embedding <+> t2.embedding as l1_distance from tbl1 t1 cross join tbl1 t2;"
 
+# Cross-join cosine distance across tbl1.
+[group('benchmark')]
 cosine-distance-1000000:
     psql -qd {{ database }} -c "select t1.id, t2.id, t1.embedding <=> t2.embedding as cosine_distance from tbl1 t1 cross join tbl1 t2;"
 
+# Cross-join inner product across tbl1.
+[group('benchmark')]
 inner-product-1000000:
     psql -qd {{ database }} -c "select t1.id, t2.id, t1.embedding <#> t2.embedding as inner_product from tbl1 t1 cross join tbl1 t2;"
 
+# Cross-join all four vector distance metrics (limit 10).
+[group('benchmark')]
 benshmark-1000000:
     psql -qd {{ database }} -c "select t1.id, t2.id, t1.embedding <-> t2.embedding as l2_distance, t1.embedding <=> t2.embedding as cosine_distance, t1.embedding <#> t2.embedding as inner_product, l1_distance(t1.embedding, t2.embedding) as l1_distance from tbl1 t1 cross join tbl1 t2 limit 10;"
 
+# Time cross-join L1 distance query on vimkimdb.
+[group('benchmark')]
 time-l1-distance-1000000:
     time (PAGER= psql -qd vimkimdb -c "select t1.id, t2.id, t1.embedding <+> t2.embedding as l1_distance from tbl1 t1 cross join tbl1 t2;" | tail)
 
+# Time cross-join L2 distance query on vimkimdb.
+[group('benchmark')]
 time-l2-distance-1000000:
     time (PAGER= psql -qd vimkimdb -c "select t1.id, t2.id, t1.embedding <-> t2.embedding as l2_distance from tbl1 t1 cross join tbl1 t2;" | tail)
 
+# Time cross-join cosine distance query (limit 100k) on vimkimdb.
+[group('benchmark')]
 time-cosine-distance-100000:
     time (PAGER= psql -qd vimkimdb -c "select t1.id, t2.id, t1.embedding <=> t2.embedding as cosine_distance from tbl1 t1 cross join tbl1 t2 limit 100000;" | tail)
 
+# Time cross-join cosine distance query on vimkimdb.
+[group('benchmark')]
 time-cosine-distance-1000000:
     time (PAGER= psql -qd vimkimdb -c "select t1.id, t2.id, t1.embedding <=> t2.embedding as cosine_distance from tbl1 t1 cross join tbl1 t2;" | tail)
 
+# Explain analyze cross-join cosine distance on vimkimdb.
+[group('benchmark')]
 explain-analyze-time-cosine-distance-1000000:
     PAGER= psql -qd vimkimdb -c "explain analyze select t1.id, t2.id, t1.embedding <=> t2.embedding as cosine_distance from tbl1 t1 cross join tbl1 t2;"
 
+# Count SIMD vector instructions in local vector.so.
+[group('simd')]
 count-simd:
     objdump -d -M intel vector.so | grep -E 'addps|mulps|vmov|vadd|vmul|vfma|vxor' | wc -l
 
+# Compare SIMD instruction counts between local and system vector.so.
+[group('simd')]
 check-simd:
     objdump -d -M intel vector.so | grep -E 'addps|mulps|vmov|vadd|vmul|vfma|vxor' | wc -l
     objdump -d -M intel /usr/lib64/pgsql/vector.so | grep -E 'addps|mulps|vmov|vadd|vmul|vfma|vxor' | wc -l
 
+# Count rows across benchmark dimension tables in vimkimdb.
+[group('benchmark')]
 check-dimensions:
-    psql -tAqd vimkimdb -c 'select count(*) from tbl_256_75000;'
-    psql -tAqd vimkimdb -c 'select count(*) from tbl_256_150000;'
-    psql -tAqd vimkimdb -c 'select count(*) from tbl_256_300000;'
-    psql -tAqd vimkimdb -c 'select count(*) from tbl_768_75000;'
-    psql -tAqd vimkimdb -c 'select count(*) from tbl_768_150000;'
-    psql -tAqd vimkimdb -c 'select count(*) from tbl_768_300000;'
-    psql -tAqd vimkimdb -c 'select count(*) from tbl_1536_75000;'
-    psql -tAqd vimkimdb -c 'select count(*) from tbl_1536_150000;'
-    psql -tAqd vimkimdb -c 'select count(*) from tbl_1536_300000;'
+    "{{ source_directory() }}/../utils/pgvector-check-dimensions.sh" "{{ database }}"
 
+# Collect ENN benchmark data for 256-dim vectors.
+[group('benchmark')]
 collect-256:
-    ./enn-bench-pgvector.sh 10 50000 vimkimdb tbl_256_300000 256
-    ./enn-bench-pgvector.sh 10 75000 vimkimdb tbl_256_300000 256
-    ./enn-bench-pgvector.sh 10 100000 vimkimdb tbl_256_300000 256
-    ./enn-bench-pgvector.sh 10 125000 vimkimdb tbl_256_300000 256
-    ./enn-bench-pgvector.sh 10 150000 vimkimdb tbl_256_300000 256
-    ./enn-bench-pgvector.sh 10 175000 vimkimdb tbl_256_300000 256
-    ./enn-bench-pgvector.sh 10 200000 vimkimdb tbl_256_300000 256
-    ./enn-bench-pgvector.sh 10 225000 vimkimdb tbl_256_300000 256
-    ./enn-bench-pgvector.sh 10 250000 vimkimdb tbl_256_300000 256
-    ./enn-bench-pgvector.sh 10 275000 vimkimdb tbl_256_300000 256
-    ./enn-bench-pgvector.sh 10 300000 vimkimdb tbl_256_300000 256
+    "{{ source_directory() }}/../utils/pgvector-collect.sh" vimkimdb tbl_256_300000 256 50000 25000 300000
 
+# Collect ENN benchmark data for 512-dim vectors.
+[group('benchmark')]
 collect-512:
-    ./enn-bench-pgvector.sh 10 50000 vimkimdb tbl_512_300000 512
-    ./enn-bench-pgvector.sh 10 100000 vimkimdb tbl_512_300000 512
-    ./enn-bench-pgvector.sh 10 150000 vimkimdb tbl_512_300000 512
-    ./enn-bench-pgvector.sh 10 200000 vimkimdb tbl_512_300000 512
-    ./enn-bench-pgvector.sh 10 250000 vimkimdb tbl_512_300000 512
-    ./enn-bench-pgvector.sh 10 300000 vimkimdb tbl_512_300000 512
+    "{{ source_directory() }}/../utils/pgvector-collect.sh" vimkimdb tbl_512_300000 512 50000 50000 300000
 
+# Collect ENN benchmark data for 768-dim vectors.
+[group('benchmark')]
 collect-768:
-    ./enn-bench-pgvector.sh 10 50000 vimkimdb tbl_768_300000 768
-    ./enn-bench-pgvector.sh 10 100000 vimkimdb tbl_768_300000 768
-    ./enn-bench-pgvector.sh 10 150000 vimkimdb tbl_768_300000 768
-    ./enn-bench-pgvector.sh 10 200000 vimkimdb tbl_768_300000 768
-    ./enn-bench-pgvector.sh 10 250000 vimkimdb tbl_768_300000 768
-    ./enn-bench-pgvector.sh 10 300000 vimkimdb tbl_768_300000 768
+    "{{ source_directory() }}/../utils/pgvector-collect.sh" vimkimdb tbl_768_300000 768 50000 50000 300000
 
+# Collect ENN benchmark data for 1024-dim vectors.
+[group('benchmark')]
 collect-1024:
-    ./enn-bench-pgvector.sh 10 50000 vimkimdb tbl_1024_300000 1024
-    ./enn-bench-pgvector.sh 10 100000 vimkimdb tbl_1024_300000 1024
-    ./enn-bench-pgvector.sh 10 150000 vimkimdb tbl_1024_300000 1024
-    ./enn-bench-pgvector.sh 10 200000 vimkimdb tbl_1024_300000 1024
-    ./enn-bench-pgvector.sh 10 250000 vimkimdb tbl_1024_300000 1024
-    ./enn-bench-pgvector.sh 10 300000 vimkimdb tbl_1024_300000 1024
+    "{{ source_directory() }}/../utils/pgvector-collect.sh" vimkimdb tbl_1024_300000 1024 50000 50000 300000
 
+# Collect ENN benchmark data for 1536-dim vectors.
+[group('benchmark')]
 collect-1536:
-    ./enn-bench-pgvector.sh 10 50000 vimkimdb tbl_1536_150000 1536
-    ./enn-bench-pgvector.sh 10 100000 vimkimdb tbl_1536_150000 1536
-    ./enn-bench-pgvector.sh 10 150000 vimkimdb tbl_1536_150000 1536
+    "{{ source_directory() }}/../utils/pgvector-collect.sh" vimkimdb tbl_1536_150000 1536 50000 50000 150000
 
+# Collect ENN benchmark data across all dimensions.
+[group('benchmark')]
 collect-data: collect-256 collect-512 collect-768 collect-1024 collect-1536
 
+# Filter average SCAN metrics from pg_results.jsonl to clipboard as CSV.
+[group('benchmark')]
 filter-data:
-    open pg_results.jsonl | lines | each { from json } | where stat == 'avg' | where metric has "SCAN" | to csv | clip
+    nu -c 'open pg_results.jsonl | lines | each { from json } | where stat == "avg" | where metric has "SCAN" | to csv | clip'

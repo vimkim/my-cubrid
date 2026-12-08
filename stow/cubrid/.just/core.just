@@ -31,126 +31,23 @@ prepare: stow-create
 [private]
 [working-directory(justfile_directory())]
 ensure-build-jdk:
-    #!/usr/bin/env bash
-    set -euo pipefail
-
-    build_dir="$("${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-worktree-env-exec" bash -c 'printf "%s" "${CUBRID_BUILD_DIR:?set PRESET_MODE / allow direnv first}"')"
-    java_home="$("${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-worktree-env-exec" bash -c 'printf "%s" "${JAVA_HOME:-}"')"
-    jdk_dir="$build_dir/vm"
-    jdk_home="$jdk_dir/jdk8"
-    jdk_archive="$jdk_dir/jdk8.tar.gz"
-
-    cmake -E make_directory "$jdk_dir"
-
-    if [[ -n "$java_home" ]]; then
-      for required_path in bin/java bin/javac include/jni.h; do
-        if [[ ! -e "$java_home/$required_path" ]]; then
-          printf 'JAVA_HOME is not a usable JDK (missing %s): %s\n' "$required_path" "$java_home" >&2
-          exit 1
-        fi
-      done
-
-      java_home="$(realpath -e -- "$java_home")"
-      current_jdk=""
-      if [[ -L "$jdk_home" ]]; then
-        current_jdk="$(realpath -e -- "$jdk_home" 2>/dev/null || true)"
-      fi
-
-      if [[ "$current_jdk" != "$java_home" ]]; then
-        if [[ -L "$jdk_home" ]]; then
-          cmake -E remove "$jdk_home"
-        elif [[ -d "$jdk_home" ]]; then
-          cmake -E remove_directory "$jdk_home"
-        fi
-        cmake -E create_symlink "$java_home" "$jdk_home"
-      fi
-
-      # pl_install_jdk checks the archive before the JDK directory. Keep a
-      # marker so its always-run custom target does not download needlessly.
-      cmake -E touch "$jdk_archive"
-      printf 'Using JAVA_HOME JDK: %s\n' "$java_home"
-      exit 0
-    fi
-
-    if [[ -d "$jdk_home" ]]; then
-      cmake -E touch "$jdk_archive"
-      printf 'Using existing build JDK: %s\n' "$jdk_home"
-      exit 0
-    fi
-
-    if [[ -L "$jdk_home" ]]; then
-      cmake -E remove "$jdk_home"
-    fi
-    if [[ -e "$jdk_archive" && ! -s "$jdk_archive" ]]; then
-      cmake -E remove "$jdk_archive"
-    fi
-
-    printf 'JAVA_HOME is not set; downloading the bundled Temurin JDK 8\n'
-    cmake -DJDK_DIR="$jdk_dir" -P pl_engine/cmake/install_jdk.cmake
+    "{{ source_directory() }}/scripts/ensure-build-jdk.sh"
 
 # Configure the selected CMake preset.
 [working-directory(justfile_directory())]
 configure: ensure-build-jdk
-    #!/usr/bin/env bash
-    set -euo pipefail
     "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-worktree-env-exec" "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-build-coordinator.sh" configure
     "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-worktree-env-exec" "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-clangd.py" auto-refresh
 
 # Select a preset interactively. Autonomous workflows should use the bootstrap script instead.
 [working-directory(justfile_directory())]
 preset-select:
-    #!/usr/bin/env bash
-    set -euo pipefail
-
-    available_presets="$(
-        cmake --list-presets=configure |
-        sed -n 's/^[[:space:]]*"\([^"]*\)".*/\1/p'
-    )"
-
-    if [[ -z "$available_presets" ]]; then
-        printf 'No configure presets found.\n' >&2
-        exit 1
-    fi
-
-    if ! command -v fzf >/dev/null 2>&1; then
-        printf 'fzf is not installed or not in PATH.\n' >&2
-        exit 1
-    fi
-
-    selected="$(printf '%s\n' "$available_presets" | fzf --prompt='Choose preset:')" || {
-        printf 'Preset selection cancelled.\n' >&2
-        exit 1
-    }
-
-    if [[ -z "$selected" ]]; then
-        printf 'No preset selected.\n' >&2
-        exit 1
-    fi
-
-    just core::preset-set "$selected"
+    "{{ source_directory() }}/scripts/preset-select.sh"
 
 # Set a configure preset non-interactively for this worktree.
 [working-directory(justfile_directory())]
 preset-set $preset:
-    #!/usr/bin/env bash
-    set -euo pipefail
-
-    available_presets="$(
-        cmake --list-presets=configure |
-        sed -n 's/^[[:space:]]*"\([^"]*\)".*/\1/p'
-    )"
-
-    if ! grep -Fxq "$preset" <<<"$available_presets"; then
-        printf 'Unknown configure preset: %s\n' "$preset" >&2
-        printf 'Available presets:\n' >&2
-        sed 's/^/  /' <<<"$available_presets" >&2
-        exit 2
-    fi
-
-    # A running configure, build, install or runtime command reads .env again
-    # in later steps. Refuse while any of this worktree's locks is held.
-    "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-preset-guard.py" "$PWD"
-    "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-clangd.py" preset "$preset"
+    "{{ source_directory() }}/scripts/preset-set.sh" "{{ preset }}"
 
 # Select the native command mode for clangd.
 [working-directory(justfile_directory())]
@@ -170,15 +67,7 @@ clangd-status:
 # Build artifacts and capture the complete log without installing.
 [working-directory(justfile_directory())]
 build: ensure-build-jdk
-    #!/usr/bin/env bash
-    set -euo pipefail
-    build_dir="$("${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-worktree-env-exec" bash -c 'echo "${CUBRID_BUILD_DIR:?set PRESET_MODE / allow direnv first}"')"
-    mkdir -p "$build_dir"
-    log_file="$build_dir/build.log"
-    echo "Logging build output to: $log_file"
-    {
-      "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-worktree-env-exec" "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-build-coordinator.sh" build
-    } 2>&1 | tee "$log_file"
+    "{{ source_directory() }}/scripts/logged-build.sh" build
 
 # Build artifacts without log capture or installation.
 [working-directory(justfile_directory())]
@@ -200,15 +89,7 @@ build-and-install-without-log *args: ensure-build-jdk
 [working-directory(justfile_directory())]
 [positional-arguments]
 build-and-install *args: ensure-build-jdk
-    #!/usr/bin/env bash
-    set -euo pipefail
-    build_dir="$("${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-worktree-env-exec" bash -c 'echo "${CUBRID_BUILD_DIR:?set PRESET_MODE / allow direnv first}"')"
-    mkdir -p "$build_dir"
-    log_file="$build_dir/build.log"
-    echo "Logging build and installation output to: $log_file"
-    {
-      "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-worktree-env-exec" "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-build-coordinator.sh" build-and-install "$@"
-    } 2>&1 | tee "$log_file"
+    "{{ source_directory() }}/scripts/logged-build.sh" build-and-install "$@"
 
 # Configure, then build and install with log capture under one preset.
 [working-directory(justfile_directory())]
@@ -244,19 +125,7 @@ locks-json:
 # Run configured ctest tests while holding the runtime lock.
 [working-directory(justfile_directory())]
 ctest:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    # Load the worktree environment first, so shells without a direnv hook work.
-    exec "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-worktree-env-exec" bash -c '
-    set -euo pipefail
-    build_dir="${CUBRID_BUILD_DIR:?set PRESET_MODE / allow direnv first}"
-    socket_tmp="$(bash "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-test-socket-preflight.sh" "$build_dir")"
-    if [[ -n "$socket_tmp" ]]; then
-      mkdir -p -m 700 "$socket_tmp"
-      export CUBRID_TMP="$socket_tmp"
-    fi
-    exec "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-build-coordinator.sh" installation-use 300 -- ctest --test-dir "$build_dir" --output-on-failure --verbose
-    '
+    "{{ source_directory() }}/scripts/run-ctest.sh"
 
 # Run the currently configured test suite. This is intentionally ctest-only.
 [working-directory(justfile_directory())]
@@ -293,18 +162,12 @@ target-fuzzy:
 # Remove CMake's configure cache after explicit confirmation.
 [working-directory(justfile_directory())]
 clear-cache: confirm-no
-    #!/usr/bin/env bash
-    set -euo pipefail
-    build_dir="$("${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-worktree-env-exec" bash -c 'printf "%s" "${CUBRID_BUILD_DIR:?set PRESET_MODE / allow direnv first}"')"
-    /bin/rm -rf "${build_dir:?}/CMakeCache.txt" "${build_dir:?}/CMakeFiles"
+    "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-worktree-env-exec" sh -eu -c '/bin/rm -rf "${CUBRID_BUILD_DIR:?set PRESET_MODE / allow direnv first}/CMakeCache.txt" "${CUBRID_BUILD_DIR:?}/CMakeFiles"'
 
 # Remove the selected build directory after explicit confirmation.
 [working-directory(justfile_directory())]
 delete-build: confirm-no
-    #!/usr/bin/env bash
-    set -euo pipefail
-    build_dir="$("${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-worktree-env-exec" bash -c 'printf "%s" "${CUBRID_BUILD_DIR:?set PRESET_MODE / allow direnv first}"')"
-    /bin/rm -rf "${build_dir:?}"
+    "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-worktree-env-exec" sh -eu -c '/bin/rm -rf "${CUBRID_BUILD_DIR:?set PRESET_MODE / allow direnv first}"'
 
 # Remove the selected install directory after explicit confirmation.
 [working-directory(justfile_directory())]

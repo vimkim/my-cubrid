@@ -1,148 +1,214 @@
-_default:
-    just --choose
+set shell := ["nu", "-c"]
 
+# List available ann-benchmarks recipes.
+[private]
+default:
+    @just --list
+
+# Generate scatter benchmark website with recomputation.
+[group('website')]
 create-website:
     mkdir "websites/temp"
     sudo $"(pwd)/.venv/bin/python" create_website.py --outputdir "websites/temp" --scatter --recompute
     curl -d 'create website' ntfy.sh/cubvec
 
+# Run nytimes-256-angular with parallelism 10.
+[group('run')]
 run-nytimes-p-10:
     python run.py --dataset nytimes-256-angular --parallelism 10
     curl -d 'run-nytimes-p-10' ntfy.sh/cubvec
 
-run-nytimes-both:
-    sudo $"(pwd)/.venv/bin/python" run.py --dataset nytimes-256-angular --algorithm cubrid --runs 1
-    curl -d 'run-nytimes cubrid' ntfy.sh/cubvec
-    sudo $"(pwd)/.venv/bin/python" run.py --dataset nytimes-256-angular --algorithm pgvector --runs 1
-    curl -d 'run nytimes pgvector' ntfy.sh/cubvec
+# Run nytimes-256-angular once with both cubrid and pgvector.
+[group('run')]
+run-nytimes-both: run-nytimes-cubrid-runs-1 run-nytimes-pgvector-runs-1
 
-run-all-datasets:
-    sudo $"(pwd)/.venv/bin/python" run.py --dataset random-xs-20-angular --algorithm cubrid --runs 1
-    curl -d 'run-nytimes cubrid' ntfy.sh/cubvec
-    sudo $"(pwd)/.venv/bin/python" run.py --dataset random-xs-20-angular --algorithm pgvector --runs 1
-    curl -d 'run nytimes pgvector' ntfy.sh/cubvec
+# Run random-xs-20-angular once with both cubrid and pgvector.
+[group('run')]
+run-all-datasets: run-xs-angular-cubrid run-xs-angular-pgvector
 
-
-
+# Run nytimes-256-angular with cubrid.
+[group('run')]
 run-nytimes-cubrid_faiss:
     sudo $"(pwd)/.venv/bin/python" run.py --dataset nytimes-256-angular --algorithm cubrid
     curl -d 'run-nytimes cubrid' ntfy.sh/cubvec
 
+# Run nytimes-256-angular once with cubrid (usearch alias).
+[group('run')]
 run-nytimes-cubrid_usearch-runs-1:
     sudo $"(pwd)/.venv/bin/python" run.py --dataset nytimes-256-angular --algorithm cubrid --runs 1
     curl -d 'run-nytimes cubrid' ntfy.sh/cubvec
 
+# Run nytimes-256-angular once with cubrid.
+[group('run')]
 run-nytimes-cubrid-runs-1:
     sudo $"(pwd)/.venv/bin/python" run.py --dataset nytimes-256-angular --algorithm cubrid --runs 1
     curl -d 'run-nytimes cubrid' ntfy.sh/cubvec
 
+# Run nytimes-256-angular once with cubrid and pgvector.
+[group('run')]
 run-nytimes-runs-1: run-nytimes-cubrid_usearch-runs-1 run-nytimes-pgvector-runs-1
 
+# Run nytimes-256-angular with pgvector.
+[group('run')]
 run-nytimes-pgvector:
     sudo $"(pwd)/.venv/bin/python" run.py --dataset nytimes-256-angular --algorithm pgvector
     curl -d 'run nytimes pgvector' ntfy.sh/cubvec
 
+# Run nytimes-256-angular once with pgvector.
+[group('run')]
 run-nytimes-pgvector-runs-1:
     sudo $"(pwd)/.venv/bin/python" run.py --dataset nytimes-256-angular --algorithm pgvector --runs 1
     curl -d 'run nytimes pgvector' ntfy.sh/cubvec
 
+# Run nytimes-256-angular with hnsw(faiss).
+[group('run')]
 run-nytimes-faiss-hnsw:
     sudo $"(pwd)/.venv/bin/python" run.py --dataset nytimes-256-angular --algorithm 'hnsw(faiss)'
     curl -d 'run nytimes hnsw(faiss)' ntfy.sh/cubvec
 
+# Run coco-i2i-512-angular once with cubrid_faiss.
+[group('run')]
 run-coco-i2i-cubrid_faiss:
     sudo $"(pwd)/.venv/bin/python" run.py --dataset coco-i2i-512-angular --algorithm cubrid_faiss --runs 1
     curl -d 'run coco i2i cubrid' ntfy.sh/cubvec
 
+# Run coco-i2i-512-angular once with cubrid_usearch.
+[group('run')]
 run-coco-t2i-cubrid_usearch:
     sudo $"(pwd)/.venv/bin/python" run.py --dataset coco-i2i-512-angular --algorithm cubrid_usearch --runs 1
     curl -d 'run coco i2i cubrid' ntfy.sh/cubvec
 
+# Run coco-i2i-512-angular with pgvector.
+[group('run')]
 run-coco-i2i-pgvector:
     sudo $"(pwd)/.venv/bin/python" run.py --dataset coco-i2i-512-angular --algorithm pgvector
     curl -d 'run coco i2i pgvector' ntfy.sh/cubvec
 
+# Run random-s-100-angular once with cubrid_usearch.
+[group('run')]
 run-s-angular-cubrid_usearch:
     sudo $"(pwd)/.venv/bin/python" run.py --dataset random-s-100-angular --algorithm cubrid_usearch --runs 1
     curl -d 'run xs-angular cubrid_usearch' ntfy.sh/cubvec
 
+# Run random-xs-20-angular once with cubrid_faiss.
+[group('run')]
 run-xs-angular-cubrid_faiss:
     sudo $"(pwd)/.venv/bin/python" run.py --dataset random-xs-20-angular --algorithm cubrid_faiss --runs 1
 
+# Run random-xs-20-angular once with cubrid_usearch.
+[group('run')]
 run-xs-angular-cubrid_usearch:
     sudo $"(pwd)/.venv/bin/python" run.py --dataset random-xs-20-angular --algorithm cubrid_usearch --runs 1
 
+# Run random-xs-20-angular once with cubrid.
+[group('run')]
 run-xs-angular-cubrid:
     sudo $"(pwd)/.venv/bin/python" run.py --dataset random-xs-20-angular --algorithm cubrid --runs 1
 
+# Run nytimes-256-angular locally with cubrid pinned to core 2.
+[group('run')]
 run-nytimes-cubrid-local:
     taskset -c 2 .venv/bin/python run.py --dataset nytimes-256-angular --algorithm cubrid --runs 1 --local
     curl -d 'run nytimes-angular cubrid usearch local' ntfy.sh/cubvec
 
+# Run random-xs-20-angular locally with cubrid pinned to core 2.
+[group('run')]
 run-xs-angular-cubrid-local:
     taskset -c 2 .venv/bin/python run.py --dataset random-xs-20-angular --algorithm cubrid --runs 1 --local
 
+# Run random-xs-20-angular once with pgvector.
+[group('run')]
 run-xs-angular-pgvector:
     sudo $"(pwd)/.venv/bin/python" run.py --dataset random-xs-20-angular --algorithm pgvector --runs 1
 
+# Run random-xs-20-angular locally with pgvector pinned to core 2.
+[group('run')]
 run-xs-angular-pgvector-local:
     taskset -c 2 .venv/bin/python run.py --dataset random-xs-20-angular --algorithm pgvector --runs 1 --local
 
+# Run random-s-100-angular once with pgvector.
+[group('run')]
 run-s-angular-pgvector:
     sudo $"(pwd)/.venv/bin/python" run.py --dataset random-s-100-angular --algorithm pgvector --runs 1
     curl -d 'run xs-angular pgvector' ntfy.sh/cubvec
 
+# Run glove-25-angular with cubrid.
+[group('run')]
 run-glove-cubrid_faiss:
     sudo $"(pwd)/.venv/bin/python" run.py --dataset glove-25-angular --algorithm cubrid
     curl -d 'run-glove cubrid' ntfy.sh/cubvec
 
-backup:
-    mv results $"results-(date now | format date "%Y%m%d-%H%M%S")"
-
+# Run mnist-784-euclidean benchmark.
+[group('run')]
 run-mnist:
     python run.py --dataset mnist-784-euclidean
     curl -d 'run-mnist' ntfy.sh/cubvec
 
+# Run mnist-784-euclidean benchmark with cubrid.
+[group('run')]
 run-mnist-cubrid_faiss:
     python run.py --dataset mnist-784-euclidean --algorithm cubrid
     curl -d 'run-mnist cubrid' ntfy.sh/cubvec
 
+# Build Docker image for faiss_hnsw algorithm.
+[group('build')]
 build-dockerfiles-faiss-hnsw:
     sudo $"(pwd)/.venv/bin/python" install.py --algorithm faiss_hnsw
     curl -d 'build dockerfile faiss hnsw' ntfy.sh/cubvec
 
+# Build Docker image for pgvector algorithm.
+[group('build')]
 build-dockerfiles-pgvector:
     sudo $"(pwd)/.venv/bin/python" install.py --algorithm pgvector
     curl -d 'build dockerfile pgvector' ntfy.sh/cubvec
 
+# Build Docker image for cubrid_faiss algorithm.
+[group('build')]
 build-dockerfiles-cubrid_faiss:
     sudo $"(pwd)/.venv/bin/python" install.py --algorithm cubrid
-    # curl -d 'build dockerfile cubrid' ntfy.sh/cubvec
 
+# Build Docker image for cubrid_usearch algorithm.
+[group('build')]
 build-dockerfiles-cubrid_usearch:
     sudo $"(pwd)/.venv/bin/python" install.py --algorithm cubrid_usearch
-    # curl -d 'build dockerfile cubrid' ntfy.sh/cubvec
 
+# Build Docker image for cubrid algorithm.
+[group('build')]
 build-dockerfiles-cubrid:
     sudo $"(pwd)/.venv/bin/python" install.py --algorithm cubrid
-    # curl -d 'build dockerfile cubrid' ntfy.sh/cubvec
 
+# Timestamp-backup the results directory.
+[group('maint')]
+backup:
+    mv results $"results-(date now | format date "%Y%m%d-%H%M%S")"
+
+# Remove benchmark results and generated temporary website.
+[group('maint')]
 reset:
     sudo /bin/rm -rf results/*
     sudo /bin/rm -rf websites/temp
 
+# Diff cubrid_faiss and cubrid_usearch algorithm implementations.
+[group('maint')]
 usearch-diff:
     diff -ur ./ann_benchmarks/algorithms/cubrid_faiss/ ./ann_benchmarks/algorithms/cubrid_usearch/ | delta
 
+# Raise soft open-file descriptor limit.
+[group('maint')]
 ulimit-n-increase:
     ulimit -Sn 500000
 
+# Attach perf stat to a selected cub_server process.
+[group('perf')]
 perf-stat-cub_server:
     perf stat -p $"(^ps aux | rg vimkim | rg cub_server | fzf | awk '{print $2}')"
 
+# Attach perf top to a selected cub_server process.
+[group('perf')]
 perf-top-cub_server:
     perf top -p (^ps aux | rg vimkim | rg cub_server | fzf | awk '{print $2}')
 
+# Record perf samples for a selected cub_server process.
+[group('perf')]
 perf-record-cub_server:
     sudo perf record -F max -g -a -p (^ps aux | rg vimkim | rg cub_server | fzf | awk '{print $2}')
-

@@ -11,11 +11,7 @@ default:
 # Remove RapidJSON's CMake external-project state.
 [working-directory(justfile_directory())]
 remove-rapidjson:
-    /bin/rm -rf "$CUBRID_BUILD_DIR/3rdparty/Source/rapidjson"
-    /bin/rm -rf "$CUBRID_BUILD_DIR/3rdparty/Build/rapidjson"
-    /bin/rm -rf "$CUBRID_BUILD_DIR/3rdparty/Install/rapidjson"
-    /bin/rm -rf "$CUBRID_BUILD_DIR/3rdparty/Stamp/rapidjson"
-    /bin/rm -rf "$CUBRID_BUILD_DIR/3rdparty/tmp/rapidjson"
+    /bin/rm -rf "${CUBRID_BUILD_DIR:?}/3rdparty/Source/rapidjson" "${CUBRID_BUILD_DIR:?}/3rdparty/Build/rapidjson" "${CUBRID_BUILD_DIR:?}/3rdparty/Install/rapidjson" "${CUBRID_BUILD_DIR:?}/3rdparty/Stamp/rapidjson" "${CUBRID_BUILD_DIR:?}/3rdparty/tmp/rapidjson"
 
 # Find dbtype_function in the selected build tree.
 [working-directory(justfile_directory())]

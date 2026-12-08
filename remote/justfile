@@ -1,14 +1,20 @@
-_default:
-    @just --choose
+# List available remote connection recipes.
+[private]
+default:
+    @just --list
 
+# Connect to dev2 server via SSH with X11 forwarding.
 dev2-server:
     LANG=en_US.utf8 TERM=xterm ssh -Y vimkim@192.168.4.2
 
+# Connect to dev2 container 1 via SSH with X11 forwarding.
 dev2-container-1:
-    with-env { MYTERM: $env.MYTERM?, LANG: "en_US.utf8" } { ssh -Y vimkim@192.168.4.151 }
+    LANG=en_US.utf8 TERM=xterm ssh -Y vimkim@192.168.4.151
 
+# Connect to dev2 container 2 via SSH with X11 forwarding.
 dev2-container-2:
-    with-env { MYTERM: $env.MYTERM?, LANG: "en_US.utf8" } { ssh -Y vimkim@192.168.4.152 }
+    LANG=en_US.utf8 TERM=xterm ssh -Y vimkim@192.168.4.152
 
+# Connect to the CUBRID VPN via openfortivpn.
 vpn:
     sudo openfortivpn cubrid1.fortiddns.com:10443 --username=

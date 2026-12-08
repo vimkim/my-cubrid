@@ -1,10 +1,18 @@
+# List available CTP SQL testtools recipes.
+[private]
+default:
+    @just --list
+
+# Run interactive CTP SQL tests.
 run:
     ctp.sh sql --interactive
 
+# Print latest CTP SQL log path and search for NOK lines.
 check-NOK:
     sh -c 'echo "$(ls -t CTP/sql/log/*.log | head -n1)"'
     sh -c 'rg NOK "$(ls -t CTP/sql/log/*.log | head -n1)"'
 
+# Remove all CTP SQL log files after explicit confirmation.
 rm-logs:
     @gum confirm --default=false
     /bin/rm -rf CTP/sql/log/*.log

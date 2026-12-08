@@ -13,41 +13,14 @@ list-all:
     @"${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-workenv-db" list
 
 # Select a registered database with fzf and start its server.
+[working-directory(justfile_directory())]
 start-interactive:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    databases=$("${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-workenv-db" list)
-    if [[ -z $databases ]]; then
-      echo 'No registered databases.'
-      exit 0
-    fi
-    if database=$(printf '%s\n' "$databases" | fzf --height=40% --layout=reverse --border --no-multi --prompt='Start database> '); then
-      [[ -n $database ]] || exit 0
-    else
-      status=$?
-      [[ $status == 1 || $status == 130 ]] && exit 0
-      exit "$status"
-    fi
-    "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-build-coordinator.sh" runtime 0 --database "$database" -- cubrid server start "$database"
+    "{{ source_directory() }}/scripts/db-start-interactive.sh"
 
 # Select a running database server with fzf and stop it.
+[working-directory(justfile_directory())]
 stop-interactive:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    server_status=$("${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-build-coordinator.sh" runtime 0 -- cubrid server status)
-    databases=$(awk '($1 == "Server" || $1 == "HA-Server") && !seen[$2]++ {print $2}' <<<"$server_status")
-    if [[ -z $databases ]]; then
-      echo 'No running database servers.'
-      exit 0
-    fi
-    if database=$(printf '%s\n' "$databases" | fzf --height=40% --layout=reverse --border --no-multi --prompt='Stop database> '); then
-      [[ -n $database ]] || exit 0
-    else
-      status=$?
-      [[ $status == 1 || $status == 130 ]] && exit 0
-      exit "$status"
-    fi
-    "${MY_CUBRID:-$HOME/my-cubrid}/bin/cubrid-build-coordinator.sh" runtime 0 --database "$database" -- cubrid server stop "$database"
+    "{{ source_directory() }}/scripts/db-stop-interactive.sh"
 
 # Create the default testdb, initially empty.
 pwddb-create:

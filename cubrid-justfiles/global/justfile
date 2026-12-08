@@ -1,74 +1,91 @@
 # Import generic CUBRID recipes here so they appear without a module prefix.
 
 # List the Git repositories used for CUBRID work.
+[group('repos')]
 dir-list:
     my-cubrid-dir list
 
-# Summary of Git Statuses for the repositories
+# Summary of Git Statuses for the repositories.
+[group('repos')]
 dir-status:
     my-cubrid-dir status
 
 # Fast-forward every CUBRID work repository to its configured upstream.
+[group('repos')]
 dir-pull:
     my-cubrid-dir pull
 
 # List my assigned JIRA tickets, excluding Closed and Resolved.
+[group('jira')]
 my-active-tickets:
     cubrid-jira jql \
         'assignee = currentUser() AND status NOT IN (Closed, Resolved) ORDER BY updated DESC, key ASC' \
         --max 100
 
+# Stow CUBRID files and prepare this worktree with the default GCC debug preset.
+[group('worktree')]
 prepare-build:
     "{{ source_directory() }}/../../stow-create.sh"
     just --justfile ./justfile --working-directory . prepare-debug-gcc
 
 # Create a ticket-first CUBRID worktree and open its Herdr Space/Tab from any directory.
+[group('worktree')]
 [no-cd]
 worktree *args:
     cubrid-worktree create {{args}}
 
 # Open an existing CUBRID worktree in its ticket Herdr Space/Tab from any directory.
+[group('worktree')]
 [no-cd]
 worktree-open *args:
     cubrid-worktree open {{args}}
 
 # List registered CUBRID worktrees (optionally filtered by ticket).
+[group('worktree')]
 [no-cd]
 worktree-list *args:
     cubrid-worktree list {{args}}
 
 # Fuzzily select, checkout, prepare, and open one pull request awaiting review.
+[group('worktree')]
 [no-cd]
 pr-review *args:
     cubrid-worktree review --interactive {{args}}
 
 # Checkout and prepare every pull request awaiting review, skipping existing worktrees.
+[group('worktree')]
 [no-cd]
 pr-review-all *args:
     cubrid-worktree review --all {{args}}
 
 # Create NEW_BRANCH from BASE_BRANCH in both CUBRID testcase repositories.
+[group('testcase')]
 tc-branch-create base_branch new_branch:
     cubrid-tc-branch-create.sh "{{base_branch}}" "{{new_branch}}"
 
 # Merge and push the testcase branches associated with CUBRID_PR_URL.
+[group('testcase')]
 tc-sync cubrid_pr_url:
     cubrid-tc-sync.sh "{{cubrid_pr_url}}"
 
 # Check the current PR's testcase branches contain its destination baseline.
+[group('testcase')]
 [no-cd]
 tc-base-check *args:
     cubrid-pr-tc-base-check {{args}}
 
 # Check the current PR targets feature/oos-merge and its testcase branches contain it.
+[group('testcase')]
 [no-cd]
 tc-base-check-oos *args:
     cubrid-pr-tc-base-check-oos {{args}}
 
 # Check tc/pr-N of the develop <- FEATURE PR matches FEATURE; offer a fast-forward push.
+[group('testcase')]
 tc-feature-sync-check feature *args:
     cubrid-feature-tc-sync-check {{args}} "{{feature}}"
 
 # Check tc/pr-N of the develop <- feature/oos-merge PR matches feature/oos-merge.
+[group('testcase')]
 tc-feature-sync-check-oos *args:
     cubrid-feature-tc-sync-check-oos {{args}}

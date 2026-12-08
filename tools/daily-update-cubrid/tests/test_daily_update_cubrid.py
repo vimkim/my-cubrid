@@ -220,6 +220,7 @@ class DailyUpdateTest(unittest.TestCase):
         status.write_text('#!/bin/sh\nexit 0\n')
         status.chmod(0o755)
         shutil.copy2(ROOT / "bin/my-cubrid-link-bin", source / "bin/my-cubrid-link-bin")
+        shutil.copytree(ROOT / "utils", source / "utils")
         shutil.copyfile(ROOT / "justfile", source / "justfile")
         (source / "tools/daily-update-cubrid").mkdir(parents=True)
         updater = self.root / "fake-updater"

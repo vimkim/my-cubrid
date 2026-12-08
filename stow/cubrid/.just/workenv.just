@@ -112,17 +112,7 @@ clean-sockets-apply:
 # Switch an idle ready worktree to another dedicated installation and preset.
 [working-directory(justfile_directory())]
 switch-preset preset="" install="":
-    #!/usr/bin/env sh
-    set -eu
-    p="{{preset}}"
-    i="{{install}}"
-    if [ -z "$p" ]; then p="${PRESET_MODE:-}"; fi
-    if [ -z "$i" ]; then i="${CUBRID:-}"; fi
-    if [ -z "$p" ] || [ -z "$i" ]; then
-        printf 'Usage: just workenv::switch-preset <preset> <install> (or load PRESET_MODE and CUBRID via direnv)\n' >&2
-        exit 2
-    fi
-    exec "${CUB_WORKENV_CLI:-cub-workenv}" switch-preset --worktree "$PWD" --preset "$p" --install "$i"
+    "{{ source_directory() }}/scripts/workenv-switch-preset.sh" "{{preset}}" "{{install}}"
 
 # Preview safe teardown of this worktree's allocation before removal or re-init.
 [working-directory(justfile_directory())]
@@ -132,10 +122,4 @@ deinit:
 # Preview unregistration of a DB (or --prune-missing when name="--prune-missing").
 [working-directory(justfile_directory())]
 unregister-db target="":
-    #!/usr/bin/env sh
-    set -eu
-    if [ -z "{{target}}" ]; then
-        printf 'Usage: just workenv::unregister-db <db-name|--prune-missing>\n' >&2
-        exit 2
-    fi
-    exec "${CUB_WORKENV_CLI:-cub-workenv}" unregister-db --worktree "$PWD" "{{target}}"
+    "{{ source_directory() }}/scripts/workenv-unregister-db.sh" "{{target}}"

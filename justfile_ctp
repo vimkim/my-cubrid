@@ -1,6 +1,12 @@
-prepare:
-    rm ./CTP/conf/sql.conf
-    ln -s ~/my-cubrid/ctp/sql.conf ./CTP/conf/sql.conf
+# List available CTP SQL recipes.
+[private]
+default:
+    @just --list
 
+# Symlink ~/my-cubrid/ctp/sql.conf into ./CTP/conf/sql.conf.
+prepare:
+    ln -sfn ~/my-cubrid/ctp/sql.conf ./CTP/conf/sql.conf
+
+# Run interactive CTP SQL tests.
 run:
     ctp.sh sql --interactive

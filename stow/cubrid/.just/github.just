@@ -1,3 +1,4 @@
+set minimum-version := "1.55.0"
 set no-cd
 set shell := ["sh", "-cu"]
 

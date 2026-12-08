@@ -1,19 +1,39 @@
+host := env_var_or_default("HOST", "0.0.0.0")
+dev2_host := "192.168.4.2"
+port := env_var_or_default("PORT", "8000")
+marp_port := env_var_or_default("MARP_PORT", "8001")
+
+# List available Marp slide recipes.
+[private]
+default:
+    @just --list
+
+# Build HTML slides into docs/index.html.
 marp:
     marp --theme ./my-marp.css index.md -o docs/index.html
 
+# Serve built slides from docs/ on all interfaces.
 serve:
-    BROWSER=/bin/true live-server --port=8000 --no-browser ./docs/
+    BROWSER=/bin/true live-server --host={{ host }} --port={{ port }} --no-browser ./docs/
 
+# Serve built slides from docs/ on the dev2 interface.
+serve-dev2:
+    BROWSER=/bin/true live-server --host={{ dev2_host }} --port={{ port }} --no-browser ./docs/
+
+# Rebuild HTML slides whenever index.md or my-marp.css changes.
 entr:
-    echo 'index.md' 'my-marp.css' | to text | entr -c just marp
+    printf '%s\n' index.md my-marp.css | entr -c just marp
 
+# Export index.md slides to PDF.
 marp-pdf:
     marp --theme ./my-marp.css index.md --pdf
 
+# Start Marp's built-in watch server allowing local file access.
 marp-serve-not-secure:
-    PORT=8001 marp --theme ./my-marp.css -s . --allow-local-files -w
+    PORT={{ marp_port }} marp --theme ./my-marp.css -s . --allow-local-files -w
 
+# Build static slide site and images into docs/.
 marp-publish:
-    mkdir docs
+    mkdir -p docs
     cp -r images docs/
     marp --theme ./my-marp.css -I . -o docs

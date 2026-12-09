@@ -1,16 +1,79 @@
-# CMake release presets
+# CMake user presets
+
+`stow/cubrid/CMakeUserPresets.json` has two groups of presets.
+
+- Presets with plain names match what `build.sh` passes to CMake on `develop`.
+- Presets whose names start with `vimkim_` add personal settings that `build.sh` does not pass.
+
+## build.sh presets
+
+| Preset | Matches |
+| --- | --- |
+| `debug_gcc` | `build.sh -C gcc -m debug` |
+| `release_gcc` | `build.sh -C gcc -m release` |
+| `optdebug_gcc` | `build.sh -C gcc -m optdebug` |
+| `coverage_gcc` | `build.sh -C gcc -m coverage` |
+| `profile_gcc` | `build.sh -C gcc -m profile` |
+| `debug_clang` | `build.sh -C clang -m debug` |
+| `release_clang` | `build.sh -C clang -m release` |
+
+They set what `build.sh` sets: the build type, `WITH_CCI=true`, `SUPPORT_XA=true`, the Ninja generator, and the compiler. The GCC presets set `CC=gcc` and `CXX=g++`. The Clang presets set `CC=clang` and `CXX=clang++`, plus the four Clang warning flags that `build.sh` adds through `CFLAGS` and `CXXFLAGS`.
+
+`SUPPORT_XA=true` makes CMake define `CCI_XA`. Without it, the DBLink 2PC sources (`src/query/dblink_2pc*.c`, `dblink_global_tran_catalog.c`) are not built, and `log_2pc_attach_global_tran` returns `ER_LOG_2PC_UNKNOWN_GTID` for a prepared branch whose CAS connection is still open. XA/2PC shell testcases then fail locally but pass in CI. Upstream `CMakePresets.json` does not set it yet (CBRD-28789).
+
+They differ from `build.sh` only where the worktree tooling or the local compilers need it:
+
+| Setting | build.sh | Presets | Reason |
+| --- | --- | --- | --- |
+| Install prefix | `<build_dir>/_install/CUBRID` | `$env{CUBRID}` | The worktree environment selects the install directory |
+| Build directory | `build_<target>_<mode>` | `build_preset_<preset>` | The worktree environment derives it from the preset |
+| `CMAKE_EXPORT_COMPILE_COMMANDS` | not set | `ON` | clangd needs `compile_commands.json` |
+| Unit-test options | not set | listed options `OFF` | Clears values left in an existing cache. A fresh configure gets the same result |
+| `release_gcc` C++ RelWithDebInfo flags | CMake default | adds `-Wno-error=stringop-truncation`, `maybe-uninitialized`, `format-overflow`, `format-truncation` | GCC 11.5 fails the `-Werror` release build on `develop` without them |
+| `release_clang` C++ RelWithDebInfo flags | CMake default | adds `-Wno-error=tautological-constant-out-of-range-compare`, `pointer-bool-conversion`, `tautological-pointer-compare`, `constant-conversion` | Clang 23.1 fails the release build in the bundled CCI without them |
+
+The warning exceptions keep the diagnostics visible; they only stop them from failing the build. They were reproduced on `develop` 4adcd4090 (see commit b3fca5d).
+
+## vimkim presets
 
 | Preset | Use |
 | --- | --- |
-| `release_gcc` | GCC RelWithDebInfo for benchmarks. Known unit-test options are off. |
-| `release_clang` | Clang RelWithDebInfo for benchmarks. Known unit-test options are off. |
-| `release_gcc_unit` | GCC RelWithDebInfo with only `UNIT_TEST_OOS`, `UNIT_TEST_SPAGE`, and `UNIT_TEST_PAGE_BUFFER` on. `UNIT_TESTS` and the other known test options stay off. |
-| `release_gcc_nounit` | GCC RelWithDebInfo with known unit-test options off. Its existing build directory is retained. |
+| `vimkim_debug_gcc` | GCC Debug with `-O0 -ggdb3 -fno-omit-frame-pointer`, `CC="gcc -std=gnu17"` |
+| `vimkim_debug_gcc_nounit` | `vimkim_debug_gcc` with all listed unit-test options off |
+| `vimkim_release_gcc` | GCC RelWithDebInfo for benchmarks (`-O2 -ggdb3 -finline-functions`), unit tests off |
+| `vimkim_release_gcc_unit` | `vimkim_release_gcc` with only `UNIT_TEST_OOS`, `UNIT_TEST_SPAGE`, and `UNIT_TEST_PAGE_BUFFER` on |
+| `vimkim_asan_debug_gcc` | GCC Debug with AddressSanitizer |
+| `vimkim_asan_noscope_debug_gcc` | `vimkim_asan_debug_gcc` with stack use-after-scope checks off |
+| `vimkim_asan_ubsan_debug_gcc` | GCC Debug with AddressSanitizer and UndefinedBehaviorSanitizer |
+| `vimkim_debug_clang` | Clang Debug with personal flags and `-latomic` for branches older than 2026-10-15 |
+| `vimkim_release_clang` | Clang RelWithDebInfo for benchmarks, unit tests off |
 
-The `unit` suffix identifies the test-enabled build while retaining the compiler and build family in its name. Debug and sanitizer presets keep their existing unit-test settings.
+Each one inherits the matching build.sh preset base and the hidden `vimkim` layer:
+
+- `ccache` compiler launchers and `CMAKE_COLOR_DIAGNOSTICS=ON`
+- `CUBVEC_TEAM_BUILD`, `ENABLE_CUBVEC_LOG`, and `VIMKIM_BUILD` for the `cubvec/*` branches
+- `UNIT_TEST_OOS`, `UNIT_TEST_SPAGE`, and `UNIT_TEST_PAGE_BUFFER` on (`vimkim_debug_gcc_nounit`, `vimkim_release_gcc`, and `vimkim_release_clang` turn them off)
+- `CMAKE_CXX_STANDARD=17` and `CMAKE_CXX_STANDARD_REQUIRED=ON`
+
 Available unit-test modules depend on the CUBRID source revision. These options do not add missing test directories.
 
-Every personal preset except `debug_clang_bare` sets `SUPPORT_XA=true` through `user_default`, as `build.sh` and CI do; CMake then defines `CCI_XA`. Without it, `log_2pc_attach_global_tran` returns `ER_LOG_2PC_UNKNOWN_GTID` for a prepared branch whose CAS connection is still open, so XA/2PC shell testcases fail locally but pass in CI. Existing build directories pick the value up at their next `just configure`.
+## Preset renames on 2026-12-09
+
+The personal settings moved from the plain names to `vimkim_` names. Each `vimkim_` preset produces the same CMake cache as the old preset it replaces.
+
+| Old preset | Now |
+| --- | --- |
+| `debug_gcc` | `vimkim_debug_gcc`. `debug_gcc` now matches `build.sh` |
+| `release_gcc` | `vimkim_release_gcc`. `release_gcc` now matches `build.sh` |
+| `debug_clang` | `vimkim_debug_clang`. `debug_clang` now matches `build.sh` |
+| `release_clang` | `vimkim_release_clang`. `release_clang` now matches `build.sh` |
+| `debug_gcc_nounit` | `vimkim_debug_gcc_nounit` |
+| `release_gcc_unit` | `vimkim_release_gcc_unit` |
+| `release_gcc_nounit` | `vimkim_release_gcc` (same settings) |
+| `asan_debug_gcc`, `asan_noscope_debug_gcc`, `asan_ubsan_debug_gcc` | `vimkim_` prefix added |
+| `debug_clang_bare` | removed; `debug_clang` now has no personal settings |
+
+A worktree whose `.env` names a removed preset fails at its next configure. Select a current preset with `just preset <name>`.
 
 ## Reconfigure an existing build
 
@@ -23,19 +86,19 @@ just preset release_gcc
 just configure-build
 ```
 
-The preset explicitly sets the known unit-test options to `OFF`, including values left on in an existing cache. Inspect the cache and compiler commands in the CUBRID source worktree:
+A normal reconfigure replaces only the values the preset sets. A build directory first configured with the old personal `debug_gcc` or `release_gcc` keeps the personal values that the new preset no longer sets, such as `CMAKE_CXX_STANDARD`, the `ccache` launcher, the color flags, and the `cubvec` options. To get exactly the build.sh configuration, reset the cache once. This also removes other cached settings and requires CMake 3.24 or later.
 
 ```sh
-grep '^UNIT_TEST[^:]*:' build_preset_release_gcc/CMakeCache.txt
+cmake --fresh --preset debug_gcc
+```
+
+Inspect the cache and compiler commands in the CUBRID source worktree:
+
+```sh
+grep -E '^(SUPPORT_XA|UNIT_TEST[^:]*):' build_preset_release_gcc/CMakeCache.txt
 grep -c 'CUBRID_UNIT_TEST_ENABLED' build_preset_release_gcc/compile_commands.json
 ```
 
-Every listed test option must be `OFF`. The second command prints `0` and exits with status 1 when no compiler command has the definition.
-
-The justfile keeps normal reconfiguration because explicit preset values replace existing cache values. It does not discard other cached settings automatically. If an unknown stale `UNIT_TEST_*` cache option remains, reset the cache and configure again. This also removes other cached settings and requires CMake 3.24 or later.
-
-```sh
-cmake --fresh --preset release_gcc
-```
+`SUPPORT_XA` must be `true` and every listed test option `OFF`. The second command prints `0` and exits with status 1 when no compiler command has the definition.
 
 After configuration, run `just build` to rebuild artifacts. Run `just build-and-install` if the benchmark uses installed binaries.

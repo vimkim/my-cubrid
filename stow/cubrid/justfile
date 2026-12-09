@@ -88,11 +88,11 @@ clangd-status: core::clangd-status
 [group('setup')]
 preset mode: (core::preset-set mode)
 
-# Select the commonly used GCC debug preset.
+# Select the GCC debug preset that matches build.sh -m debug.
 [group('setup')]
 preset-debug-gcc: (core::preset-set "debug_gcc")
 
-# Select the GCC release preset for benchmarks, with unit tests disabled.
+# Select the GCC release preset that matches build.sh -m release, with unit tests disabled.
 [group('setup')]
 preset-release-gcc: (core::preset-set "release_gcc")
 

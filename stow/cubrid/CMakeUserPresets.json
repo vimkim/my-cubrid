@@ -99,8 +99,6 @@
       "inherits": ["user_no_unit_tests", "user_gcc"],
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "CMAKE_C_FLAGS": "-fdiagnostics-color=always",
-        "CMAKE_CXX_FLAGS": "-fdiagnostics-color=always",
         "CMAKE_C_FLAGS_RELWITHDEBINFO": "-O2 -ggdb3 -DNDEBUG -finline-functions",
         "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O2 -ggdb3 -DNDEBUG -finline-functions -Wno-error=stringop-truncation -Wno-error=maybe-uninitialized -Wno-error=format-overflow -Wno-error=format-truncation"
       }
@@ -159,10 +157,7 @@
     {
       "name": "release_gcc_nounit",
       "description": "GCC RelWithDebInfo with all unit test options disabled",
-      "inherits": [
-        "user_no_unit_tests",
-        "release_gcc"
-      ]
+      "inherits": "release_gcc"
     },
     {
       "name": "debug_clang",

@@ -7,7 +7,7 @@ readonly BASE_BRANCH="feature/oos-merge"
 usage ()
 {
   cat <<'EOF'
-Usage: cubrid-pr-tc-base-check-oos [--pr N] [--color auto|always|never] [--no-pr-links]
+Usage: cubrid-pr-tc-base-check-oos [--pr N] [--color auto|always|never] [--no-pr-links] [--strict-latest]
 
 Check that the PR targets feature/oos-merge and that its published tc/pr-N
 branches in both CUBRID testcase repositories contain the latest

@@ -82,22 +82,31 @@ recommendation:
   `origin/<destination>` (ready for CI).
 - `aligned-older-base`: engine PR and TC branch share an older matched
   `<destination>` snapshot (e.g., both created at the same timestamp before
-  `<destination>` advanced). **Do not** merge `<destination>` into `tc/pr-N`
-  alone; run CI as-is with explicit override or sync engine PR and `tc/pr-N`
-  together.
+  `<destination>` advanced). Passes by default (exit `0`) because `gha-ci`
+  tests the matched snapshot; **do not** merge `<destination>` into `tc/pr-N`
+  alone. Fails only under `--strict-latest`.
 - `aligned-older-engine`: TC branch contains latest `<destination>`, and only
-  engine-only commits landed on `<destination>` after the engine PR's base.
-- `tc-behind-engine` / `tc-behind-latest`: TC branch lags behind the engine PR
-  baseline (or misses newer TC commits while engine PR is at latest).
+  engine-only commits landed on `<destination>` after the engine PR's base
+  (passes, exit `0`).
+- `tc-behind-latest`: engine PR contains latest `<destination>`, while TC
+  misses newer TC-only commits. Passes by default (exit `0`, optionally
+  merge/rebase `<destination>` into `tc/pr-N`); fails under `--strict-latest`.
+- `tc-behind-engine`: TC branch lags behind the engine PR's baseline (fails,
+  exit `1`).
 - `tc-ahead-of-engine`: `tc/pr-N` contains `<destination>` commits newer than
-  the engine PR's base (warns of false CI failures caused by missing paired
-  engine commits; rebase/sync the engine PR onto `<destination>` before CI).
+  the engine PR's base (fails, exit `1` — blocks false CI failures caused by
+  missing paired engine commits; rebase/sync the engine PR onto `<destination>`
+  before CI).
 - `unknown`: engine PR baseline could not be verified or timestamps are
-  non-monotonic.
+  non-monotonic; falls back to legacy latest-tip ancestry (`0` if TC contains
+  latest `<destination>`, `1` otherwise).
 
-Exit codes remain unchanged (`0` when both TC branches contain latest
-`origin/<destination>`, `1` for ancestry failure or missing branch, `2` for
-setup or inspection errors). Engine inspection errors never alter exit status.
+Default exit status checks **Engine–TC parity**: `0` when both TC branches
+align with the engine PR's `<destination>` snapshot (`aligned-latest`,
+`aligned-older-engine`, `aligned-older-base`, `tc-behind-latest`, or legacy
+latest-tip pass under `unknown`), `1` for real mismatches (`tc-behind-engine`,
+`tc-ahead-of-engine`, `unrelated`, `missing-branch`, or non-latest under
+`--strict-latest`), and `2` for setup or inspection errors.
 
 ## Terminal presentation
 
@@ -128,9 +137,10 @@ Results describe each repository at fetch time; the two remotes and GitHub
 PR lookups are not an atomic snapshot. Git ancestry cannot prove which named
 branch created a TC branch.
 
-Exit status is 0 when both pass, 1 for ancestry failure/missing branch,
-and 2 for setup or inspection errors. A check error takes precedence over
-status 1. TC PR lookup availability does not change these statuses.
+Exit status is 0 when both pass Engine–TC parity (or latest-tip ancestry under
+`--strict-latest` / `unknown`), 1 for mismatch/missing branch/strict-latest
+failure, and 2 for setup or inspection errors. A check error takes precedence
+over status 1. TC PR lookup availability does not change these statuses.
 
 The existing sync checker requires equal tips and can offer to push a
 fast-forward; this helper has a different acceptance rule and is check-only.

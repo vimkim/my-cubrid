@@ -246,16 +246,79 @@ def classify_alignment(engine, row, base):
     )
 
 
-def summarize_guidance(base, target, engine, rows, exit_code):
+def apply_verdict(row, base, engine, strict_latest):
+    label, _ = row["alignment"]
+    if label == "error":
+        row.update(status="ERROR", exit_code=2)
+    elif label == "missing-branch":
+        row.update(status="FAIL", exit_code=1)
+    elif label == "unrelated":
+        row.update(status="FAIL", exit_code=1, reason="unrelated histories")
+    elif label == "unknown":
+        contains = row["contains_latest"]
+        row.update(
+            status="PASS" if contains else "FAIL",
+            exit_code=0 if contains else 1,
+            reason=f"contains latest {base} tip" if contains else f"latest {base} tip is not an ancestor",
+        )
+    elif label == "aligned-latest":
+        row.update(status="PASS", exit_code=0, reason=f"contains latest {base} tip")
+    elif label == "aligned-older-engine":
+        row.update(
+            status="PASS",
+            exit_code=0,
+            reason=f"contains latest {base} tip (aligned with engine PR {base} snapshot)",
+        )
+    elif label == "aligned-older-base":
+        if strict_latest:
+            row.update(
+                status="FAIL",
+                exit_code=1,
+                reason=f"latest {base} tip is not an ancestor (--strict-latest; aligned older snapshot)",
+            )
+        else:
+            row.update(
+                status="PASS",
+                exit_code=0,
+                reason=f"matches engine PR {base} snapshot (older than latest {base})",
+            )
+    elif label == "tc-behind-latest":
+        if strict_latest:
+            row.update(
+                status="FAIL",
+                exit_code=1,
+                reason=f"latest {base} tip is not an ancestor (--strict-latest; newer TC-only commits exist)",
+            )
+        else:
+            row.update(
+                status="PASS",
+                exit_code=0,
+                reason=f"matches engine PR {base} snapshot (newer TC-only commits exist on {base})",
+            )
+    elif label == "tc-behind-engine":
+        row.update(
+            status="FAIL",
+            exit_code=1,
+            reason=f"TC lags behind engine PR {base} snapshot (latest {base} tip is not an ancestor)",
+        )
+    elif label == "tc-ahead-of-engine":
+        row.update(
+            status="FAIL",
+            exit_code=1,
+            reason=f"TC is ahead of engine PR {base} snapshot (engine PR is {engine['behind']} commit(s) behind {base})",
+        )
+
+
+def summarize_guidance(base, target, engine, rows, exit_code, strict_latest):
     priority = (
         "error",
         "missing-branch",
         "unrelated",
         "tc-ahead-of-engine",
         "tc-behind-engine",
-        "tc-behind-latest",
         "unknown",
         "aligned-older-base",
+        "tc-behind-latest",
         "aligned-older-engine",
         "aligned-latest",
     )
@@ -269,11 +332,11 @@ def summarize_guidance(base, target, engine, rows, exit_code):
         action = f"Recreate {target} from the engine PR's {base} snapshot."
     elif "tc-ahead-of-engine" in labels:
         action = (
-            f"WARNING: {target} is ahead of the engine PR's {base} snapshot (risk of false CI failures "
+            f"BLOCKED: {target} is ahead of the engine PR's {base} snapshot (risk of false CI failures "
             f"for missing engine commits). Rebase/sync the engine PR (and any lagging TC branch) onto "
             f"latest {base} before running CI."
         )
-    elif "tc-behind-engine" in labels or "tc-behind-latest" in labels:
+    elif "tc-behind-engine" in labels:
         if engine.get("status") == "ok" and engine.get("behind") == 0:
             action = (
                 f"Engine PR is already at latest {base}, while {target} lags behind: "
@@ -296,17 +359,35 @@ def summarize_guidance(base, target, engine, rows, exit_code):
                 f"TC branch lags behind latest {base} (engine PR baseline unverified; "
                 f"check whether engine PR also lags behind {base} before syncing {target} alone)."
             )
+    elif "aligned-older-base" in labels:
+        if strict_latest:
+            action = (
+                f"Matched older snapshot (blocked by --strict-latest): sync engine PR and {target} together "
+                f"onto latest {base}, or rerun without --strict-latest to run CI as-is. "
+                f"Do NOT merge/rebase {base} into {target} alone."
+            )
+        else:
+            action = (
+                f"Ready to run CI as-is against the matched older snapshot (or sync engine PR and "
+                f"{target} together onto latest {base}). Do NOT merge/rebase {base} into {target} alone."
+            )
+    elif "tc-behind-latest" in labels:
+        if strict_latest:
+            action = (
+                f"Engine PR is at latest {base}, while {target} misses newer TC-only commits "
+                f"(blocked by --strict-latest): merge or rebase origin/{base} into {target}."
+            )
+        else:
+            action = (
+                f"Ready to run CI as-is (engine PR is at latest {base}; optionally merge or rebase "
+                f"origin/{base} into {target} to pick up newer TC-only commits)."
+            )
     elif labels == {"aligned-latest"}:
         action = f"Ready to run CI (engine PR and both TC branches are on latest {base})."
-    elif labels <= {"aligned-latest", "aligned-older-engine"}:
+    else:
         action = (
             f"Ready to run CI as-is (matched snapshot; only engine-only commits landed on {base} "
             f"after engine PR base), or rebase engine PR onto latest {base}."
-        )
-    else:
-        action = (
-            f"Matched older snapshot: run CI as-is (with explicit override) or sync engine PR and "
-            f"{target} together onto latest {base}. Do NOT merge/rebase {base} into {target} alone."
         )
     return overall, action
 
@@ -315,7 +396,7 @@ def inspect(directory, base, target, color):
     def git(*args, allowed=(0,)):
         return command("git", "-c", "color.ui=false", "-C", str(directory), *args, allowed=allowed)
 
-    row = dict(tips={}, tc_only=None, base_only=None, bases=[], graph=None, window=None)
+    row = dict(tips={}, tc_only=None, base_only=None, bases=[], graph=None, window=None, contains_latest=False)
     try:
         # Fetch all heads so narrow fetch configurations cannot leave stale refs.
         # Prune also removes deleted testcase branches.
@@ -336,6 +417,7 @@ def inspect(directory, base, target, color):
         if git("rev-parse", "--is-shallow-repository").stdout.strip() == "true":
             raise RuntimeError("shallow history: fetch full history before checking ancestry")
         contains = git("merge-base", "--is-ancestor", source, tc, allowed=(0, 1)).returncode == 0
+        row["contains_latest"] = contains
         row["tc_only"], row["base_only"] = map(int, git(
             "rev-list", "--left-right", "--count", f"{tc}...{source}").stdout.split())
         row["bases"] = git("merge-base", "--all", source, tc, allowed=(0, 1)).stdout.split()
@@ -365,16 +447,16 @@ def inspect(directory, base, target, color):
     return row
 
 
-def render(pr, base, target, engine, rows, color):
+def render(pr, base, target, engine, rows, color, strict_latest=False):
     colors = {"PASS": "1;32", "FAIL": "1;31", "ERROR": "1;31"}
     align_colors = {
         "aligned-latest": "1;32",
+        "aligned-older-engine": "1;32",
         "aligned-older-base": "33",
-        "aligned-older-engine": "33",
-        "tc-ahead-of-engine": "33",
+        "tc-behind-latest": "33",
         "unknown": "33",
         "tc-behind-engine": "1;31",
-        "tc-behind-latest": "1;31",
+        "tc-ahead-of-engine": "1;31",
         "missing-branch": "1;31",
         "unrelated": "1;31",
         "error": "1;31",
@@ -383,8 +465,11 @@ def render(pr, base, target, engine, rows, color):
     state = ("PASS", "FAIL", "ERROR")[exit_code]
     summary = ", ".join(f'{row["visibility"]}: {row["status"]}' for row in rows)
     print(paint(f"Baseline ancestry check: {state}", colors[state], color) + f"  ({summary})")
-    print(f"PR #{pr}: published {target} must contain latest {base} (fetched snapshot).")
-    overall_align, action = summarize_guidance(base, target, engine, rows, exit_code)
+    if strict_latest:
+        print(f"PR #{pr}: published {target} must contain latest {base} (--strict-latest, fetched snapshot).")
+    else:
+        print(f"PR #{pr}: published {target} must align with engine PR {base} baseline (fetched snapshot).")
+    overall_align, action = summarize_guidance(base, target, engine, rows, exit_code, strict_latest)
     align_summary = ", ".join(f'{row["visibility"]}: {row["alignment"][0]}' for row in rows)
     print("Alignment: " + paint(overall_align, align_colors[overall_align], color) + f"  ({align_summary})")
     if engine["status"] == "ok":
@@ -431,12 +516,13 @@ def render(pr, base, target, engine, rows, color):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False, epilog=(
-        "A PR passes when origin/<destination> is an ancestor of origin/tc/pr-N "
-        "in both testcase repositories, including develop and feature/* baselines. "
-        "Also inspects the engine PR baseline best-effort to distinguish matched older "
-        "snapshots from TC/engine mismatches. "
+        "A PR passes when both tc/pr-N branches align with the engine PR's <destination> "
+        "baseline snapshot (or contain latest origin/<destination> when engine baseline "
+        "verification is unavailable/disabled). Use --strict-latest to require latest "
+        "origin/<destination> ancestry. "
         "Fetches origin refs only; never merges, rebases, checks out, or pushes. "
-        "Exit 0: both pass; 1: ancestry failure or missing branch; "
+        "Exit 0: aligned/pass; 1: engine-TC mismatch (tc-behind-engine, tc-ahead-of-engine, "
+        "unrelated), missing branch, or non-latest under --strict-latest; "
         "2: setup/check error. "
         "Paths: CUBRID_TESTCASES_DIR, CUBRID_TESTCASES_PRIVATE_EX_DIR, and CUBRID_ENGINE_DIR."))
     parser.add_argument("--pr", type=positive_number, help="CUBRID PR number (default: current worktree PR)")
@@ -447,6 +533,8 @@ def main():
                         help="terminal colors (default: auto; honors TERM=dumb and NO_COLOR)")
     parser.add_argument("--no-pr-links", action="store_true", help=(
         "disable testcase PR lookup; with --pr and --base, only Git is required"))
+    parser.add_argument("--strict-latest", action="store_true", help=(
+        "require latest origin/<destination> tip to be an ancestor of origin/tc/pr-N"))
     args = parser.parse_args()
     if args.pr is not None and args.base is not None:
         pr, base = args.pr, args.base
@@ -472,13 +560,14 @@ def main():
         row.update(visibility=visibility, repository=repository, directory=directory,
                    links_disabled=args.no_pr_links, prs=[], link_error=None)
         row["alignment"] = classify_alignment(engine, row, base)
+        apply_verdict(row, base, engine, args.strict_latest)
         if not args.no_pr_links:
             try:
                 row["prs"] = tc_prs(repository, target)
             except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as exc:
                 row["link_error"] = str(exc)
         rows.append(row)
-    return render(pr, base, target, engine, rows, color)
+    return render(pr, base, target, engine, rows, color, strict_latest=args.strict_latest)
 
 
 if __name__ == "__main__":

@@ -434,10 +434,10 @@ class AlignmentTest(unittest.TestCase):
         refspec = f'{branch}:{push_ref}' if push_ref else branch
         self.git(repo, 'push', 'origin', refspec)
 
-    def run_check(self, expected):
+    def run_check(self, expected, *extra_args):
         engine_heads_before = self.git(self.repos['engine'], 'show-ref')
         result = subprocess.run(
-            [str(SCRIPT), '--pr', '42', '--base', 'develop', '--no-pr-links', '--color=never'],
+            [str(SCRIPT), '--pr', '42', '--base', 'develop', '--no-pr-links', '--color=never', *extra_args],
             env=self.env,
             cwd=self.root,
             text=True,
@@ -474,11 +474,15 @@ class AlignmentTest(unittest.TestCase):
         self.setup_pr_branches(ts_engine=1700001300, ts_pub=1700001300, ts_priv=1700001300)
         for name, ts in (('engine', 1700002200), ('public', 1700002300), ('private', 1700002100)):
             self.commit(name, 'develop', f'{name} T2', ts)
-        out = self.run_check(1)
-        self.assertIn('Baseline ancestry check: FAIL', out)
+        out = self.run_check(0)
+        self.assertIn('Baseline ancestry check: PASS', out)
         self.assertIn('Alignment: aligned-older-base', out)
+        self.assertIn('Ready to run CI as-is against the matched older snapshot', out)
         self.assertIn('Do NOT merge/rebase develop into tc/pr-42 alone', out)
         self.assertEqual(out.count('Alignment aligned-older-base:'), 2)
+        strict_out = self.run_check(1, '--strict-latest')
+        self.assertIn('Baseline ancestry check: FAIL', strict_out)
+        self.assertIn('--strict-latest', strict_out)
 
     def test_tc_behind_engine_when_engine_at_latest(self):
         self.setup_pr_branches()
@@ -511,11 +515,14 @@ class AlignmentTest(unittest.TestCase):
         self.commit('engine', 'develop', 'engine T1', 1700001000)
         self.setup_pr_branches(ts_engine=1700001100, ts_pub=1700001100, ts_priv=1700001100)
         self.commit('public', 'develop', 'public T2', 1700002000)
-        out = self.run_check(1)
+        out = self.run_check(0)
+        self.assertIn('Baseline ancestry check: PASS', out)
         self.assertIn('Alignment: tc-behind-latest', out)
         self.assertIn('Public: tc-behind-latest, Private: aligned-latest', out)
+        strict_out = self.run_check(1, '--strict-latest')
+        self.assertIn('Baseline ancestry check: FAIL', strict_out)
 
-    def test_tc_ahead_of_engine_warns_while_preserving_exit_zero(self):
+    def test_tc_ahead_of_engine_fails_with_exit_one(self):
         self.setup_pr_branches()
         for name, ts in (('engine', 1700001000), ('public', 1700001100)):
             self.commit(name, 'develop', f'{name} T1', ts)
@@ -523,10 +530,12 @@ class AlignmentTest(unittest.TestCase):
         self.git(pub, 'checkout', 'tc/pr-42', ts=1700001200)
         self.git(pub, 'merge', '--no-edit', 'develop', ts=1700001200)
         self.git(pub, 'push', 'origin', 'tc/pr-42')
-        out = self.run_check(0)
+        out = self.run_check(1)
+        self.assertIn('Baseline ancestry check: FAIL', out)
         self.assertIn('Alignment: tc-ahead-of-engine', out)
-        self.assertIn('WARNING:', out)
+        self.assertIn('BLOCKED:', out)
         self.assertIn('Rebase/sync the engine PR', out)
+        self.assertEqual(self.run_check(1, '--strict-latest').count('tc-ahead-of-engine') >= 1, True)
 
     def test_aligned_older_engine_only_commit(self):
         self.setup_pr_branches()

@@ -89,7 +89,6 @@
         "CXX": "g++"
       },
       "cacheVariables": {
-        "CMAKE_CXX_FLAGS": "-fdiagnostics-color=always -isystem ${sourceDir}/.just/include",
         "CMAKE_C_FLAGS_DEBUG": "-O0 -ggdb3 -fno-omit-frame-pointer",
         "CMAKE_CXX_FLAGS_DEBUG": "-O0 -ggdb3 -fno-omit-frame-pointer"
       }
@@ -177,7 +176,7 @@
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_CXX_STANDARD_LIBRARIES": "-latomic",
         "CMAKE_C_FLAGS": "-fcolor-diagnostics -fno-inline -Xclang -fno-validate-pch -Xclang -fno-pch-timestamp -Werror=unused-result -fno-omit-frame-pointer",
-        "CMAKE_CXX_FLAGS": "-fcolor-diagnostics -fno-inline -Xclang -fno-validate-pch -Xclang -fno-pch-timestamp -Werror=unused-result -fno-omit-frame-pointer -fdelayed-template-parsing -isystem ${sourceDir}/.just/include",
+        "CMAKE_CXX_FLAGS": "-fcolor-diagnostics -fno-inline -Xclang -fno-validate-pch -Xclang -fno-pch-timestamp -Werror=unused-result -fno-omit-frame-pointer -fdelayed-template-parsing",
         "CMAKE_C_FLAGS_DEBUG": "-O0 -ggdb3 -fdebug-macro -fno-inline",
         "CMAKE_CXX_FLAGS_DEBUG": "-O0 -ggdb3 -fdebug-macro -fno-inline"
       }

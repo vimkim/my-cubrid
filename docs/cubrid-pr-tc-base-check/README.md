@@ -63,10 +63,47 @@ changing the ancestry verdict or exit status. Each repository's lookup is
 bounded to 30 seconds. `--no-pr-links` disables TC PR discovery; it also
 preserves Git-only operation when both `--pr` and `--base` are given.
 
+## Engine–TC snapshot alignment
+
+In addition to checking whether `origin/<destination>` is an ancestor of
+`origin/tc/pr-N`, the checker inspects the engine PR's own destination baseline
+(`merge-base(refs/pull/N/head, origin/<destination>)`) best-effort via
+`CUBRID_ENGINE_DIR` (default `/home/vimkim/gh/cb/develop`; set to an empty
+string `CUBRID_ENGINE_DIR=""` to disable). It uses `git ls-remote` and
+conditional `git fetch --no-tags --no-write-fetch-head` so local branches,
+`refs/remotes/origin/*`, and `FETCH_HEAD` in the engine checkout are never
+modified.
+
+Comparing commit-time validity windows `[base_ct, next_ct)` between the engine
+PR and each testcase repository produces an `Alignment` label and an `Action`
+recommendation:
+
+- `aligned-latest`: engine PR and TC branch both contain latest
+  `origin/<destination>` (ready for CI).
+- `aligned-older-base`: engine PR and TC branch share an older matched
+  `<destination>` snapshot (e.g., both created at the same timestamp before
+  `<destination>` advanced). **Do not** merge `<destination>` into `tc/pr-N`
+  alone; run CI as-is with explicit override or sync engine PR and `tc/pr-N`
+  together.
+- `aligned-older-engine`: TC branch contains latest `<destination>`, and only
+  engine-only commits landed on `<destination>` after the engine PR's base.
+- `tc-behind-engine` / `tc-behind-latest`: TC branch lags behind the engine PR
+  baseline (or misses newer TC commits while engine PR is at latest).
+- `tc-ahead-of-engine`: `tc/pr-N` contains `<destination>` commits newer than
+  the engine PR's base (warns of false CI failures caused by missing paired
+  engine commits; rebase/sync the engine PR onto `<destination>` before CI).
+- `unknown`: engine PR baseline could not be verified or timestamps are
+  non-monotonic.
+
+Exit codes remain unchanged (`0` when both TC branches contain latest
+`origin/<destination>`, `1` for ancestry failure or missing branch, `2` for
+setup or inspection errors). Engine inspection errors never alter exit status.
+
 ## Terminal presentation
 
 The report starts with an overall PASS, FAIL, or ERROR result, followed by
-Public and Private sections with PR links, branch tips, statuses, counts,
+overall `Alignment`, `Engine`, and `Action` guidance, then Public and Private
+sections with PR links, branch tips, statuses, per-repo alignment, counts,
 common ancestors, and full Git graphs.
 
 - `--color=auto` (default): colors when stdout is a terminal, `TERM` is not
@@ -80,9 +117,10 @@ retain their meaning without color. The checker never prompts.
 
 ## Paths and side effects
 
-Override repository directories with `CUBRID_TESTCASES_DIR` and
-`CUBRID_TESTCASES_PRIVATE_EX_DIR`. Fetches use each directory's `origin`;
-TC PR lookup targets the canonical CUBRID testcase repositories.
+Override repository directories with `CUBRID_TESTCASES_DIR`,
+`CUBRID_TESTCASES_PRIVATE_EX_DIR`, and `CUBRID_ENGINE_DIR`. Fetches use each
+directory's `origin`; TC PR lookup targets the canonical CUBRID testcase
+repositories.
 
 Only fetched remote-tracking refs and Git fetch metadata change. The checker
 never updates local branches or working files, merges, rebases, or pushes.

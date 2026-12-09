@@ -41,6 +41,7 @@ class CheckerTest(unittest.TestCase):
             self.repos.append(repo)
         self.env['CUBRID_TESTCASES_DIR'] = str(self.repos[0])
         self.env['CUBRID_TESTCASES_PRIVATE_EX_DIR'] = str(self.repos[1])
+        self.env['CUBRID_ENGINE_DIR'] = ''
         self.fake_bin = self.root / 'bin'
         self.fake_bin.mkdir()
         self.env['PATH'] = str(self.fake_bin) + os.pathsep + os.environ['PATH']
@@ -375,6 +376,199 @@ print((root / (name + '-prs.json')).read_text())
         output = self.check(2, '--pr', '42')
         self.assertIn('ERROR: shallow history', output)
         self.assertIn('Private: PASS', output)
+
+
+class AlignmentTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.base_env = dict(
+            os.environ,
+            GIT_CONFIG_NOSYSTEM='1',
+            GIT_CONFIG_GLOBAL='/dev/null',
+            GIT_AUTHOR_NAME='Test',
+            GIT_AUTHOR_EMAIL='test@example.org',
+            GIT_COMMITTER_NAME='Test',
+            GIT_COMMITTER_EMAIL='test@example.org',
+        )
+        self.repos = {}
+        for name in ('engine', 'public', 'private'):
+            remote = self.root / f'{name}.git'
+            repo = self.root / name
+            self.run_cmd(self.base_env, 'git', 'init', '--bare', str(remote))
+            self.run_cmd(self.base_env, 'git', 'clone', str(remote), str(repo))
+            self.git(repo, 'checkout', '-b', 'develop', ts=1700000000)
+            self.git(repo, 'commit', '--allow-empty', '-m', 'develop T0', ts=1700000000)
+            self.git(repo, 'push', 'origin', 'develop')
+            self.repos[name] = repo
+        self.env = dict(
+            self.base_env,
+            CUBRID_ENGINE_DIR=str(self.repos['engine']),
+            CUBRID_TESTCASES_DIR=str(self.repos['public']),
+            CUBRID_TESTCASES_PRIVATE_EX_DIR=str(self.repos['private']),
+        )
+        self.fake_bin = self.root / 'bin'
+        self.fake_bin.mkdir()
+        self.env['PATH'] = str(self.fake_bin) + os.pathsep + os.environ['PATH']
+        (self.fake_bin / 'gh').write_text('#!/bin/sh\nexit 99\n')
+        (self.fake_bin / 'gh').chmod(0o755)
+        (self.fake_bin / 'gh-pr-info').write_text('#!/bin/sh\nexit 99\n')
+        (self.fake_bin / 'gh-pr-info').chmod(0o755)
+
+    def run_cmd(self, env, *args):
+        return subprocess.run(args, env=env, text=True, capture_output=True, check=True).stdout.strip()
+
+    def git(self, repo, *args, ts=None):
+        env = dict(self.base_env)
+        if ts is not None:
+            stamp = f'{ts} +0000'
+            env['GIT_AUTHOR_DATE'] = stamp
+            env['GIT_COMMITTER_DATE'] = stamp
+        return self.run_cmd(env, 'git', '-C', str(repo), *args)
+
+    def commit(self, repo_name, branch, msg, ts, push_ref=None):
+        repo = self.repos[repo_name]
+        self.git(repo, 'checkout', branch, ts=ts)
+        self.git(repo, 'commit', '--allow-empty', '-m', msg, ts=ts)
+        refspec = f'{branch}:{push_ref}' if push_ref else branch
+        self.git(repo, 'push', 'origin', refspec)
+
+    def run_check(self, expected):
+        engine_heads_before = self.git(self.repos['engine'], 'show-ref')
+        result = subprocess.run(
+            [str(SCRIPT), '--pr', '42', '--base', 'develop', '--no-pr-links', '--color=never'],
+            env=self.env,
+            cwd=self.root,
+            text=True,
+            capture_output=True,
+        )
+        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        self.assertEqual(engine_heads_before, self.git(self.repos['engine'], 'show-ref'))
+        return result.stdout + result.stderr
+
+    def setup_pr_branches(self, ts_engine=1700000100, ts_pub=1700000100, ts_priv=1700000100):
+        eng = self.repos['engine']
+        self.git(eng, 'checkout', '-b', 'pr-42', 'develop', ts=ts_engine)
+        self.git(eng, 'commit', '--allow-empty', '-m', 'engine PR', ts=ts_engine)
+        self.git(eng, 'push', 'origin', 'HEAD:refs/pull/42/head')
+        for name, ts in (('public', ts_pub), ('private', ts_priv)):
+            repo = self.repos[name]
+            self.git(repo, 'checkout', '-b', 'tc/pr-42', 'develop', ts=ts)
+            self.git(repo, 'commit', '--allow-empty', '-m', 'TC change', ts=ts)
+            self.git(repo, 'push', 'origin', 'tc/pr-42')
+
+    def test_aligned_latest(self):
+        self.setup_pr_branches()
+        out = self.run_check(0)
+        self.assertIn('Alignment: aligned-latest', out)
+        self.assertIn('Engine:    CUBRID/cubrid head=', out)
+        self.assertIn('behind=0, ahead=1', out)
+        self.assertIn('Action:    Ready to run CI (engine PR and both TC branches are on latest develop).', out)
+        self.assertNotIn('\033[', out)
+
+    def test_aligned_older_base_pr8845_scenario(self):
+        # T1 snapshot across all three repos before develop advances at T2.
+        for name, ts in (('engine', 1700001200), ('public', 1700001000), ('private', 1700001100)):
+            self.commit(name, 'develop', f'{name} T1', ts)
+        self.setup_pr_branches(ts_engine=1700001300, ts_pub=1700001300, ts_priv=1700001300)
+        for name, ts in (('engine', 1700002200), ('public', 1700002300), ('private', 1700002100)):
+            self.commit(name, 'develop', f'{name} T2', ts)
+        out = self.run_check(1)
+        self.assertIn('Baseline ancestry check: FAIL', out)
+        self.assertIn('Alignment: aligned-older-base', out)
+        self.assertIn('Do NOT merge/rebase develop into tc/pr-42 alone', out)
+        self.assertEqual(out.count('Alignment aligned-older-base:'), 2)
+
+    def test_tc_behind_engine_when_engine_at_latest(self):
+        self.setup_pr_branches()
+        for name in ('public', 'private'):
+            self.commit(name, 'develop', f'{name} T1', 1700001000)
+        self.commit('engine', 'develop', 'engine T1', 1700001100)
+        eng = self.repos['engine']
+        self.git(eng, 'checkout', 'pr-42', ts=1700001200)
+        self.git(eng, 'merge', '--no-edit', 'develop', ts=1700001200)
+        self.git(eng, 'push', 'origin', 'HEAD:refs/pull/42/head')
+        out = self.run_check(1)
+        self.assertIn('Alignment: tc-behind-engine', out)
+        self.assertIn('Engine PR is already at latest develop, while tc/pr-42 lags behind', out)
+
+    def test_tc_behind_engine_when_engine_also_behind(self):
+        self.setup_pr_branches()
+        for name in ('public', 'private'):
+            self.commit(name, 'develop', f'{name} T1', 1700001000)
+        self.commit('engine', 'develop', 'engine T1', 1700001100)
+        eng = self.repos['engine']
+        self.git(eng, 'checkout', 'pr-42', ts=1700001200)
+        self.git(eng, 'merge', '--no-edit', 'develop', ts=1700001200)
+        self.git(eng, 'push', 'origin', 'HEAD:refs/pull/42/head')
+        self.commit('engine', 'develop', 'engine T2', 1700002000)
+        out = self.run_check(1)
+        self.assertIn('Alignment: tc-behind-engine', out)
+        self.assertIn('Both engine PR and tc/pr-42 lag behind develop', out)
+
+    def test_tc_behind_latest_with_tc_only_commit(self):
+        self.commit('engine', 'develop', 'engine T1', 1700001000)
+        self.setup_pr_branches(ts_engine=1700001100, ts_pub=1700001100, ts_priv=1700001100)
+        self.commit('public', 'develop', 'public T2', 1700002000)
+        out = self.run_check(1)
+        self.assertIn('Alignment: tc-behind-latest', out)
+        self.assertIn('Public: tc-behind-latest, Private: aligned-latest', out)
+
+    def test_tc_ahead_of_engine_warns_while_preserving_exit_zero(self):
+        self.setup_pr_branches()
+        for name, ts in (('engine', 1700001000), ('public', 1700001100)):
+            self.commit(name, 'develop', f'{name} T1', ts)
+        pub = self.repos['public']
+        self.git(pub, 'checkout', 'tc/pr-42', ts=1700001200)
+        self.git(pub, 'merge', '--no-edit', 'develop', ts=1700001200)
+        self.git(pub, 'push', 'origin', 'tc/pr-42')
+        out = self.run_check(0)
+        self.assertIn('Alignment: tc-ahead-of-engine', out)
+        self.assertIn('WARNING:', out)
+        self.assertIn('Rebase/sync the engine PR', out)
+
+    def test_aligned_older_engine_only_commit(self):
+        self.setup_pr_branches()
+        self.commit('engine', 'develop', 'engine-only T1', 1700001000)
+        out = self.run_check(0)
+        self.assertIn('Alignment: aligned-older-engine', out)
+        self.assertIn('Ready to run CI as-is', out)
+
+    def test_engine_unavailable_fallbacks_do_not_change_exit_codes(self):
+        self.setup_pr_branches()
+        # Missing refs/pull/42/head -> exit stays 0, Alignment is unknown.
+        self.git(self.repos['engine'], 'push', 'origin', '--delete', 'refs/pull/42/head')
+        out = self.run_check(0)
+        self.assertIn('Alignment: unknown', out)
+        self.assertIn('Engine:    unavailable (missing refs/pull/42/head)', out)
+        # Missing engine checkout -> exit stays 1 when TC lags.
+        self.commit('public', 'develop', 'public T1', 1700001000)
+        self.env['CUBRID_ENGINE_DIR'] = str(self.root / 'no-such-engine')
+        out = self.run_check(1)
+        self.assertIn('Alignment: unknown', out)
+        self.assertIn('Engine:    unavailable (missing engine checkout', out)
+        # Shallow engine checkout -> exit stays 0/1 (here 1).
+        shallow = self.root / 'shallow-engine'
+        self.run_cmd(self.base_env, 'git', 'clone', '--depth=1', '--branch', 'develop',
+                     (self.root / 'engine.git').as_uri(), str(shallow))
+        self.env['CUBRID_ENGINE_DIR'] = str(shallow)
+        out = self.run_check(1)
+        self.assertIn('Engine:    unavailable (shallow engine history)', out)
+
+    def test_fetch_needed_when_engine_clone_lacks_pr_ref(self):
+        self.setup_pr_branches()
+        # Simulate another clone that pushed refs/pull/42/head without local copy in CUBRID_ENGINE_DIR.
+        other = self.root / 'other-engine'
+        self.run_cmd(self.base_env, 'git', 'clone', '--branch', 'develop',
+                     (self.root / 'engine.git').as_uri(), str(other))
+        self.git(other, 'checkout', '-b', 'pr-42-new', 'develop', ts=1700001500)
+        self.git(other, 'commit', '--allow-empty', '-m', 'remote PR head', ts=1700001500)
+        self.git(other, 'push', '--force', 'origin', 'HEAD:refs/pull/42/head')
+        out = self.run_check(0)
+        self.assertIn('Alignment: aligned-latest', out)
+        self.assertIn('ahead=1', out)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -97,11 +97,225 @@ def paint(value, code, color):
     return f"\033[{code}m{text}\033[0m" if color else text
 
 
+def snapshot_window(git, base_tip, bases, behind):
+    if not bases:
+        return None
+    best = None
+    for mb in bases:
+        ct_str, iso = git("show", "-s", "--format=%ct\t%ci", mb).stdout.strip().split("\t", 1)
+        ct = int(ct_str)
+        if best is None or ct > best[0]:
+            best = (ct, mb, iso)
+    base_ct, base_sha, base_iso = best
+    next_sha = next_ct = next_iso = None
+    if behind > 0:
+        revs = git("rev-list", "--first-parent", "--reverse", base_tip, "--not", *bases).stdout.split()
+        if not revs:
+            revs = git("rev-list", "--reverse", base_tip, "--not", *bases).stdout.split()
+        if revs:
+            next_sha = revs[0]
+            ct_str, next_iso = git("show", "-s", "--format=%ct\t%ci", next_sha).stdout.strip().split("\t", 1)
+            next_ct = int(ct_str)
+    monotonic = next_ct is None or next_ct >= base_ct
+    return dict(
+        base_sha=base_sha,
+        base_ct=base_ct,
+        base_iso=base_iso,
+        next_sha=next_sha,
+        next_ct=next_ct,
+        next_iso=next_iso,
+        monotonic=monotonic,
+    )
+
+
+def inspect_engine(directory, base, pr):
+    if directory is None:
+        return dict(status="disabled", reason="CUBRID_ENGINE_DIR is empty", directory=None)
+
+    def git(*args, allowed=(0,), timeout=120):
+        return command("git", "-c", "color.ui=false", "-C", str(directory), *args,
+                       allowed=allowed, timeout=timeout)
+
+    try:
+        if not directory.is_dir():
+            raise RuntimeError(f"missing engine checkout {directory}")
+        if git("rev-parse", "--is-shallow-repository").stdout.strip() == "true":
+            raise RuntimeError("shallow engine history")
+        base_ref = f"refs/heads/{base}"
+        pr_ref = f"refs/pull/{pr}/head"
+        remote_refs = {}
+        for line in git("ls-remote", "origin", base_ref, pr_ref, timeout=60).stdout.splitlines():
+            if not line.strip():
+                continue
+            sha, ref = line.split("\t", 1)
+            remote_refs[ref] = sha
+        base_sha = remote_refs.get(base_ref)
+        head_sha = remote_refs.get(pr_ref)
+        if not base_sha and not head_sha:
+            raise RuntimeError(f"missing origin/{base} and {pr_ref}")
+        if not base_sha:
+            raise RuntimeError(f"missing origin/{base}")
+        if not head_sha:
+            raise RuntimeError(f"missing {pr_ref}")
+        missing_objs = [
+            ref for sha, ref in ((base_sha, base_ref), (head_sha, pr_ref))
+            if git("rev-parse", "--verify", f"{sha}^{{commit}}", allowed=(0, 128)).returncode != 0
+        ]
+        if missing_objs:
+            git("fetch", "--no-tags", "--no-write-fetch-head", "origin", base_ref, pr_ref, timeout=120)
+            for sha in (base_sha, head_sha):
+                git("rev-parse", "--verify", f"{sha}^{{commit}}")
+        ahead, behind = map(int, git(
+            "rev-list", "--left-right", "--count", f"{head_sha}...{base_sha}").stdout.split())
+        bases = git("merge-base", "--all", base_sha, head_sha, allowed=(0, 1)).stdout.split()
+        window = snapshot_window(git, base_sha, bases, behind)
+        return dict(
+            status="ok",
+            directory=directory,
+            head_sha=head_sha,
+            base_tip=base_sha,
+            ahead=ahead,
+            behind=behind,
+            bases=bases,
+            window=window,
+        )
+    except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError) as exc:
+        return dict(status="unavailable", reason=str(exc), directory=directory)
+
+
+def classify_alignment(engine, row, base):
+    if row["status"] == "ERROR":
+        return "error", row["reason"]
+    if row["reason"].startswith("missing published branch "):
+        return "missing-branch", row["reason"]
+    if not row["bases"]:
+        return "unrelated", "unrelated histories"
+    if engine["status"] != "ok" or engine["window"] is None:
+        reason = engine.get("reason", "engine baseline unavailable")
+        return "unknown", f"engine PR baseline unavailable ({reason})"
+    e_win = engine["window"]
+    tc_win = row["window"]
+    if not e_win["monotonic"] or tc_win is None or not tc_win["monotonic"]:
+        return "unknown", "non-monotonic commit timestamps prevent snapshot alignment check"
+    e_behind = engine["behind"]
+    tc_behind = row["base_only"]
+    e_base_ct, e_next_ct = e_win["base_ct"], e_win["next_ct"]
+    tc_base_ct, tc_next_ct = tc_win["base_ct"], tc_win["next_ct"]
+    if e_behind == 0 and tc_behind == 0:
+        return "aligned-latest", f"engine PR and TC both include latest {base}"
+    if e_behind == 0 and tc_behind > 0:
+        if tc_next_ct is not None and tc_next_ct <= e_base_ct:
+            return (
+                "tc-behind-engine",
+                f"TC base ({tc_win['base_iso']}) lags behind engine PR base ({e_win['base_iso']}); "
+                f"next missing TC commit is {tc_win['next_iso']}",
+            )
+        return (
+            "tc-behind-latest",
+            f"engine PR is at latest {base} ({e_win['base_iso']}), "
+            f"while TC misses newer TC-only commits since {tc_win['next_iso']}",
+        )
+    if e_behind > 0 and tc_behind == 0:
+        if e_next_ct is not None and e_next_ct <= tc_base_ct:
+            return (
+                "tc-ahead-of-engine",
+                f"WARNING: TC base ({tc_win['base_iso']}) is newer than engine PR's next missing "
+                f"{base} commit ({e_win['next_iso']}); engine PR is {e_behind} commit(s) behind {base}",
+            )
+        return (
+            "aligned-older-engine",
+            f"TC includes latest {base} ({tc_win['base_iso']}) with no commits past engine PR's "
+            f"next {base} commit ({e_win['next_iso']})",
+        )
+    if tc_next_ct is not None and tc_next_ct <= e_base_ct:
+        return (
+            "tc-behind-engine",
+            f"TC base ({tc_win['base_iso']}) lags behind engine PR base ({e_win['base_iso']}); "
+            f"next missing TC commit is {tc_win['next_iso']}",
+        )
+    if e_next_ct is not None and e_next_ct <= tc_base_ct:
+        return (
+            "tc-ahead-of-engine",
+            f"WARNING: TC base ({tc_win['base_iso']}) is newer than engine PR's next missing "
+            f"{base} commit ({e_win['next_iso']}); engine PR is {e_behind} commit(s) behind {base}",
+        )
+    return (
+        "aligned-older-base",
+        f"TC base ({tc_win['base_iso']}) matches engine PR base ({e_win['base_iso']}); "
+        f"next TC {base} commit is {tc_win['next_iso']}",
+    )
+
+
+def summarize_guidance(base, target, engine, rows, exit_code):
+    priority = (
+        "error",
+        "missing-branch",
+        "unrelated",
+        "tc-ahead-of-engine",
+        "tc-behind-engine",
+        "tc-behind-latest",
+        "unknown",
+        "aligned-older-base",
+        "aligned-older-engine",
+        "aligned-latest",
+    )
+    labels = {row["alignment"][0] for row in rows}
+    overall = next((label for label in priority if label in labels), "unknown")
+    if "error" in labels:
+        action = "Fix repository checkout/fetch error before triggering CI."
+    elif "missing-branch" in labels:
+        action = f"Wait for TC Branch Sync or create/push missing {target} matching the engine PR's {base} snapshot."
+    elif "unrelated" in labels:
+        action = f"Recreate {target} from the engine PR's {base} snapshot."
+    elif "tc-ahead-of-engine" in labels:
+        action = (
+            f"WARNING: {target} is ahead of the engine PR's {base} snapshot (risk of false CI failures "
+            f"for missing engine commits). Rebase/sync the engine PR (and any lagging TC branch) onto "
+            f"latest {base} before running CI."
+        )
+    elif "tc-behind-engine" in labels or "tc-behind-latest" in labels:
+        if engine.get("status") == "ok" and engine.get("behind") == 0:
+            action = (
+                f"Engine PR is already at latest {base}, while {target} lags behind: "
+                f"merge or rebase origin/{base} into {target} before running CI."
+            )
+        else:
+            action = (
+                f"Both engine PR and {target} lag behind {base} (and {target} lags behind engine PR base): "
+                f"sync engine PR and {target} together onto latest {base} (do not advance {target} alone "
+                f"past engine PR base)."
+            )
+    elif "unknown" in labels:
+        if exit_code == 0:
+            action = (
+                f"Both TC branches contain latest {base} (engine PR baseline unverified; "
+                f"confirm engine PR is not behind {base} before running CI)."
+            )
+        else:
+            action = (
+                f"TC branch lags behind latest {base} (engine PR baseline unverified; "
+                f"check whether engine PR also lags behind {base} before syncing {target} alone)."
+            )
+    elif labels == {"aligned-latest"}:
+        action = f"Ready to run CI (engine PR and both TC branches are on latest {base})."
+    elif labels <= {"aligned-latest", "aligned-older-engine"}:
+        action = (
+            f"Ready to run CI as-is (matched snapshot; only engine-only commits landed on {base} "
+            f"after engine PR base), or rebase engine PR onto latest {base}."
+        )
+    else:
+        action = (
+            f"Matched older snapshot: run CI as-is (with explicit override) or sync engine PR and "
+            f"{target} together onto latest {base}. Do NOT merge/rebase {base} into {target} alone."
+        )
+    return overall, action
+
+
 def inspect(directory, base, target, color):
     def git(*args, allowed=(0,)):
         return command("git", "-c", "color.ui=false", "-C", str(directory), *args, allowed=allowed)
 
-    row = dict(tips={}, tc_only=None, base_only=None, bases=[], graph=None)
+    row = dict(tips={}, tc_only=None, base_only=None, bases=[], graph=None, window=None)
     try:
         # Fetch all heads so narrow fetch configurations cannot leave stale refs.
         # Prune also removes deleted testcase branches.
@@ -125,6 +339,7 @@ def inspect(directory, base, target, color):
         row["tc_only"], row["base_only"] = map(int, git(
             "rev-list", "--left-right", "--count", f"{tc}...{source}").stdout.split())
         row["bases"] = git("merge-base", "--all", source, tc, allowed=(0, 1)).stdout.split()
+        row["window"] = snapshot_window(git, source, row["bases"], row["base_only"])
         row.update(status="PASS" if contains else "FAIL", exit_code=0 if contains else 1)
         if contains:
             row["reason"] = f"contains latest {base} tip"
@@ -150,13 +365,38 @@ def inspect(directory, base, target, color):
     return row
 
 
-def render(pr, base, target, rows, color):
+def render(pr, base, target, engine, rows, color):
     colors = {"PASS": "1;32", "FAIL": "1;31", "ERROR": "1;31"}
+    align_colors = {
+        "aligned-latest": "1;32",
+        "aligned-older-base": "33",
+        "aligned-older-engine": "33",
+        "tc-ahead-of-engine": "33",
+        "unknown": "33",
+        "tc-behind-engine": "1;31",
+        "tc-behind-latest": "1;31",
+        "missing-branch": "1;31",
+        "unrelated": "1;31",
+        "error": "1;31",
+    }
     exit_code = max(row["exit_code"] for row in rows)
     state = ("PASS", "FAIL", "ERROR")[exit_code]
     summary = ", ".join(f'{row["visibility"]}: {row["status"]}' for row in rows)
     print(paint(f"Baseline ancestry check: {state}", colors[state], color) + f"  ({summary})")
     print(f"PR #{pr}: published {target} must contain latest {base} (fetched snapshot).")
+    overall_align, action = summarize_guidance(base, target, engine, rows, exit_code)
+    align_summary = ", ".join(f'{row["visibility"]}: {row["alignment"][0]}' for row in rows)
+    print("Alignment: " + paint(overall_align, align_colors[overall_align], color) + f"  ({align_summary})")
+    if engine["status"] == "ok":
+        e_win = engine["window"]
+        base_info = f'{e_win["base_sha"][:12]} ({e_win["base_iso"]})' if e_win else "none"
+        print(
+            f'Engine:    CUBRID/cubrid head={engine["head_sha"][:12]}, '
+            f'base={base_info}, behind={engine["behind"]}, ahead={engine["ahead"]}'
+        )
+    else:
+        print(f'Engine:    {engine["status"]} ({engine["reason"]})')
+    print(f"Action:    {action}")
     for row in rows:
         print("\n" + paint(f'{row["visibility"]}  {row["repository"]}', "1;36", color))
         print(f'  Checkout  {row["directory"]}')
@@ -179,6 +419,8 @@ def render(pr, base, target, rows, color):
         if row["tc_only"] is not None:
             result += f'; TC-only={row["tc_only"]}, base-only={row["base_only"]}'
         print("  Status    " + paint(result, colors[row["status"]], color))
+        align_label, align_detail = row["alignment"]
+        print("  Alignment " + paint(align_label, align_colors[align_label], color) + f": {align_detail}")
         if row["graph"] is not None:
             print("  Common ancestors: " + (", ".join(row["bases"]) or "none"))
             print("  Branch relationship:")
@@ -191,10 +433,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False, epilog=(
         "A PR passes when origin/<destination> is an ancestor of origin/tc/pr-N "
         "in both testcase repositories, including develop and feature/* baselines. "
+        "Also inspects the engine PR baseline best-effort to distinguish matched older "
+        "snapshots from TC/engine mismatches. "
         "Fetches origin refs only; never merges, rebases, checks out, or pushes. "
         "Exit 0: both pass; 1: ancestry failure or missing branch; "
         "2: setup/check error. "
-        "Paths: CUBRID_TESTCASES_DIR and CUBRID_TESTCASES_PRIVATE_EX_DIR."))
+        "Paths: CUBRID_TESTCASES_DIR, CUBRID_TESTCASES_PRIVATE_EX_DIR, and CUBRID_ENGINE_DIR."))
     parser.add_argument("--pr", type=positive_number, help="CUBRID PR number (default: current worktree PR)")
     parser.add_argument("--base", type=branch_name, help=(
         "expected PR destination branch; with --pr, bypass engine PR lookup "
@@ -213,6 +457,9 @@ def main():
     base = branch_name(base)
     target = f"tc/pr-{pr}"
     color = color_enabled(args.color)
+    engine_env = os.environ.get("CUBRID_ENGINE_DIR")
+    engine_dir = None if engine_env == "" else Path(engine_env or "/home/vimkim/gh/cb/develop")
+    engine = inspect_engine(engine_dir, base, pr)
     repositories = (
         ("Public", "CUBRID/cubrid-testcases", "CUBRID_TESTCASES_DIR", "/home/vimkim/gh/cubrid-testcases/develop"),
         ("Private", "CUBRID/cubrid-testcases-private-ex", "CUBRID_TESTCASES_PRIVATE_EX_DIR",
@@ -224,13 +471,14 @@ def main():
         row = inspect(directory, base, target, color)
         row.update(visibility=visibility, repository=repository, directory=directory,
                    links_disabled=args.no_pr_links, prs=[], link_error=None)
+        row["alignment"] = classify_alignment(engine, row, base)
         if not args.no_pr_links:
             try:
                 row["prs"] = tc_prs(repository, target)
             except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as exc:
                 row["link_error"] = str(exc)
         rows.append(row)
-    return render(pr, base, target, rows, color)
+    return render(pr, base, target, engine, rows, color)
 
 
 if __name__ == "__main__":

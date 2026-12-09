@@ -14,7 +14,7 @@ coordinate work contexts without depending on the stowed worktree interface.
 
 The root `justfile` intentionally exposes only the stable build contract:
 
-- `prepare`, `prepare-debug-gcc`, `configure`, `build`, `install`
+- `prepare`, `prepare-vimkim-debug-gcc`, `prepare-debug-gcc`, `configure`, `build`, `install`
 - `build-and-install`, `configure-build`, `configure-build-and-install`
 - `ctest`, `test`, `build-test`, `build-and-install-test`
 - `build-and-install-wait`, `install-wait`

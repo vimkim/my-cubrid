@@ -44,7 +44,7 @@ The warning exceptions keep the diagnostics visible; they only stop them from fa
 | `vimkim_release_gcc_unit` | `vimkim_release_gcc` with only `UNIT_TEST_OOS`, `UNIT_TEST_SPAGE`, and `UNIT_TEST_PAGE_BUFFER` on |
 | `vimkim_asan_debug_gcc` | GCC Debug with AddressSanitizer |
 | `vimkim_asan_noscope_debug_gcc` | `vimkim_asan_debug_gcc` with stack use-after-scope checks off |
-| `vimkim_asan_ubsan_debug_gcc` | GCC Debug with AddressSanitizer and UndefinedBehaviorSanitizer |
+| `vimkim_asan_ubsan_debug_gcc` | GCC Debug with AddressSanitizer and UndefinedBehaviorSanitizer. Needs the `libubsan` package; configure fails on a host without `/usr/lib64/libubsan.so.1.0.0` |
 | `vimkim_debug_clang` | Clang Debug with personal flags and `-latomic` for branches older than 2026-10-15 |
 | `vimkim_release_clang` | Clang RelWithDebInfo for benchmarks, unit tests off |
 
@@ -57,9 +57,23 @@ Each one inherits the matching build.sh preset base and the hidden `vimkim` laye
 
 Available unit-test modules depend on the CUBRID source revision. These options do not add missing test directories.
 
+## Default preset
+
+`just -f ~/my-cubrid/cubrid-justfiles/justfile -d . prepare-build` selects `vimkim_debug_gcc` for a new worktree. Use `vimkim_release_gcc` for benchmarks. Select a build.sh preset such as `debug_gcc` only to reproduce a `build.sh` build.
+
+## Keep the unit-test list current
+
+`CMakeLists.txt` turns on unit-test support for the whole build when any cache variable named `UNIT_TESTS` or `UNIT_TEST_*` is `ON`. It then defines `CUBRID_UNIT_TEST_ENABLED` in every target and adds the `unit_tests` directory. One stale `ON` value in an existing cache is enough to instrument a release build.
+
+The hidden `no_unit_tests` preset sets each known option to `OFF`, and a preset cannot match names with a wildcard. Add new `UNIT_TEST_*` options from `develop` to that list. To find stale values in existing build directories, run:
+
+```bash
+grep -E '^UNIT_TEST[A-Z_]*:[A-Z]+=ON' build_preset_*/CMakeCache.txt
+```
+
 ## Preset renames on 2026-12-09
 
-The personal settings moved from the plain names to `vimkim_` names. Each `vimkim_` preset produces the same CMake cache as the old preset it replaces.
+The personal settings moved from the plain names to `vimkim_` names. Each `vimkim_` preset produces the same build configuration as the old preset it replaces.
 
 | Old preset | Now |
 | --- | --- |

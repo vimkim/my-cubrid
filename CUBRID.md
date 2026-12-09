@@ -82,6 +82,7 @@ systemd unit `cubrid-pr-flow.service`.
 `my-cubrid-workflow` and `herdr-commander` use their `just sync` recipes.
 `cubrid-worktree` uses `just sync` (aliased as `just install`) to install its Python uv tool on the user PATH.
 `cubrid-xref` uses `just sync` (aliased as `just install`) to install its Python uv tool on the user PATH.
+`my-cubrid-inbox` uses `just sync` (aliased as `just install`) to install its Python uv tool and its bundled `my-cubrid-inbox` skill.
 `my-cubrid-skills` uses `just sync` to reconcile its skill collection.
 `cubrid-tc-chronicle` uses `just sync` to reinstall the CLI. Its CI evidence
 collection still requires an explicit `cubrid-tcc sync-data` invocation.

@@ -95,3 +95,8 @@ github = "vimkim/herdr-commander"
 name = "cubrid-teams-dev2-vimkim-bot"
 path = "~/gh/cubrid-teams-dev2-vimkim-bot"
 github = "vimkim/cubrid-teams-dev2-vimkim-bot"
+
+[[projects]]
+name = "my-cubrid-inbox"
+path = "~/gh/my-cubrid-inbox"
+github = "vimkim/my-cubrid-inbox"

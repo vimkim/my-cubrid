@@ -147,6 +147,7 @@ class DailyUpdateTest(unittest.TestCase):
             str(self.home / "gh/my-cubrid-workflow"),
             str(self.home / "gh/herdr-commander"),
             str(self.home / "gh/cubrid-teams-dev2-vimkim-bot"),
+            str(self.home / "gh/my-cubrid-inbox"),
         ])
         self.assertFalse(self.log.exists())
         self.assertFalse(self.dotfiles_log.exists())
@@ -171,6 +172,7 @@ class DailyUpdateTest(unittest.TestCase):
             "my-cubrid-workflow": "gh/my-cubrid-workflow",
             "herdr-commander": "gh/herdr-commander",
             "cubrid-teams-dev2-vimkim-bot": "gh/cubrid-teams-dev2-vimkim-bot",
+            "my-cubrid-inbox": "gh/my-cubrid-inbox",
         }
         for tool, relative in tools.items():
             project = self.project(tool, relative=relative)
@@ -621,7 +623,7 @@ class DailyUpdateTest(unittest.TestCase):
         result = self.run_cli("status", "--json")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         rows = json.loads(result.stdout)
-        self.assertEqual(len(rows), 18)
+        self.assertEqual(len(rows), 19)
         self.assertTrue(all(row["state"] == "not-installed" for row in rows))
         self.assertNotIn("cubrid-dev2-pr-calendar", {row["name"] for row in rows})
         qahome = next(row for row in rows if row["name"] == "cubrid-qahome")
@@ -863,7 +865,7 @@ class DailyUpdateTest(unittest.TestCase):
         env.pop("PYTHONPATH")
         subprocess.run([UV, "tool", "install", "--offline", "--reinstall", str(TOOL)],
                        env=env, check=True, capture_output=True, text=True, timeout=120)
-        for name, count in (("daily-update-cubrid", 18), ("daily-update-cubrid-dev2", 9)):
+        for name, count in (("daily-update-cubrid", 19), ("daily-update-cubrid-dev2", 9)):
             installed = bin_dir / name
             for args in (["--help"], ["status", "--json"]):
                 result = subprocess.run([str(installed), *args], env=env, cwd=self.root,

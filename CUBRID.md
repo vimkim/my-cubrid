@@ -103,7 +103,7 @@ It lists checkouts that serve a dev2 site or run a dev2 service:
 `cubrid-dev2-site` (the portal at `http://192.168.4.2:9999/`),
 `cubrid-dev2-pr-calendar` (moved here from `daily-update-cubrid` on 2026-12-01),
 `cubrid-dev2-ai-monitor`, `cubrid-gha-monitor`, `dev2.vimkim.dev`,
-`cubrid-teams-dev2bot`, `my-cubrid-prs` (the 내 PR dashboard at
+`cubrid-teams-dev2bot` (the dev2bot status site at `http://192.168.4.2:8774/`), `my-cubrid-prs` (the 내 PR dashboard at
 `http://192.168.4.2:8771/`, CLI `my-cubrid-prs`, and bundled skill `my-cubrid-prs`
 installed via `just sync`; renamed from `cubrid-my-prs` on 2026-12-01), and
 `cubrid-tc-health` (the CUBRID develop TC health dashboard at

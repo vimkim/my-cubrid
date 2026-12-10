@@ -38,22 +38,27 @@ The warning exceptions keep the diagnostics visible; they only stop them from fa
 
 | Preset | Use |
 | --- | --- |
-| `vimkim_debug_gcc` | GCC Debug with `-O0 -ggdb3 -fno-omit-frame-pointer`, `CC="gcc -std=gnu17"` |
-| `vimkim_debug_gcc_nounit` | `vimkim_debug_gcc` with all listed unit-test options off |
-| `vimkim_release_gcc` | GCC RelWithDebInfo for benchmarks (`-O2 -ggdb3 -finline-functions`), unit tests off |
-| `vimkim_release_gcc_unit` | `vimkim_release_gcc` with only `UNIT_TEST_OOS`, `UNIT_TEST_SPAGE`, and `UNIT_TEST_PAGE_BUFFER` on |
+| `vimkim_debug_gcc` | GCC Debug, the default for new worktrees |
+| `vimkim_debug_gcc_unit` | `vimkim_debug_gcc` with the unit tests on |
+| `vimkim_release_gcc` | GCC RelWithDebInfo for benchmarks (`-O2 -ggdb3 -finline-functions`) |
+| `vimkim_release_gcc_unit` | `vimkim_release_gcc` with the unit tests on |
 | `vimkim_asan_debug_gcc` | GCC Debug with AddressSanitizer |
 | `vimkim_asan_noscope_debug_gcc` | `vimkim_asan_debug_gcc` with stack use-after-scope checks off |
 | `vimkim_asan_ubsan_debug_gcc` | GCC Debug with AddressSanitizer and UndefinedBehaviorSanitizer. Needs the `libubsan` package; configure fails on a host without `/usr/lib64/libubsan.so.1.0.0` |
 | `vimkim_debug_clang` | Clang Debug with personal flags and `-latomic` for branches older than 2026-10-15 |
-| `vimkim_release_clang` | Clang RelWithDebInfo for benchmarks, unit tests off |
+| `vimkim_release_clang` | Clang RelWithDebInfo for benchmarks |
 
 Each one inherits the matching build.sh preset base and the hidden `vimkim` layer:
 
 - `ccache` compiler launchers and `CMAKE_COLOR_DIAGNOSTICS=ON`
-- `CUBVEC_TEAM_BUILD`, `ENABLE_CUBVEC_LOG`, and `VIMKIM_BUILD` for the `cubvec/*` branches
-- `UNIT_TEST_OOS`, `UNIT_TEST_SPAGE`, and `UNIT_TEST_PAGE_BUFFER` on (`vimkim_debug_gcc_nounit`, `vimkim_release_gcc`, and `vimkim_release_clang` turn them off)
-- `CMAKE_CXX_STANDARD=17` and `CMAKE_CXX_STANDARD_REQUIRED=ON`
+- `VIMKIM_BUILD`, which defines `VIMKIM` on the `cubvec/*` branches. `develop` does not read it
+- every unit-test option `OFF`, through `no_unit_tests`
+
+The GCC presets name `/usr/bin/gcc` and `/usr/bin/g++`. `/etc/profile.d/ccache.sh` puts `/usr/lib64/ccache` ahead of `/usr/bin` in `PATH`, so a bare `gcc` resolves to the ccache masquerade, and the ccache launcher would then run ccache twice for every compile.
+
+Unit tests are opt-in. The two `_unit` presets list the hidden `vimkim_unit_tests` preset first in `inherits`, so its `UNIT_TEST_OOS`, `UNIT_TEST_SPAGE`, and `UNIT_TEST_PAGE_BUFFER` `ON` values win over `no_unit_tests`. Change that one preset to change the tests both `_unit` presets build. A `_unit` build defines `CUBRID_UNIT_TEST_ENABLED` in every target, so its engine binaries differ from a `build.sh` build.
+
+The personal presets no longer set `CMAKE_CXX_STANDARD`. With it, CMake appended `-std=gnu++17` after the `-std=c++17` that `CMakeLists.txt` adds for GCC, so local builds accepted GNU extensions that the `build.sh` build rejects.
 
 Available unit-test modules depend on the CUBRID source revision. These options do not add missing test directories.
 
@@ -81,7 +86,7 @@ The personal settings moved from the plain names to `vimkim_` names. Each `vimki
 | `release_gcc` | `vimkim_release_gcc`. `release_gcc` now matches `build.sh` |
 | `debug_clang` | `vimkim_debug_clang`. `debug_clang` now matches `build.sh` |
 | `release_clang` | `vimkim_release_clang`. `release_clang` now matches `build.sh` |
-| `debug_gcc_nounit` | `vimkim_debug_gcc_nounit` |
+| `debug_gcc_nounit` | `vimkim_debug_gcc` (`vimkim_debug_gcc_nounit` was removed on 2026-12-10) |
 | `release_gcc_unit` | `vimkim_release_gcc_unit` |
 | `release_gcc_nounit` | `vimkim_release_gcc` (same settings) |
 | `asan_debug_gcc`, `asan_noscope_debug_gcc`, `asan_ubsan_debug_gcc` | `vimkim_` prefix added |
@@ -100,7 +105,7 @@ just preset release_gcc
 just configure-build
 ```
 
-A normal reconfigure replaces only the values the preset sets. A build directory first configured with the old personal `debug_gcc` or `release_gcc` keeps the personal values that the new preset no longer sets, such as `CMAKE_CXX_STANDARD`, the `ccache` launcher, the color flags, and the `cubvec` options. To get exactly the build.sh configuration, reset the cache once. This also removes other cached settings and requires CMake 3.24 or later.
+A normal reconfigure replaces only the values the preset sets. A `vimkim_` build directory configured before 2026-12-10 keeps `CMAKE_CXX_STANDARD=17` and its `-std=gnu++17`. A change of compiler path, such as the switch to `/usr/bin/gcc`, makes CMake delete the cache and configure again without the preset values, which drops the ccache launcher and the unit-test settings. Delete such a build directory and configure it again. A build directory first configured with the old personal `debug_gcc` or `release_gcc` keeps the personal values that the new preset no longer sets, such as `CMAKE_CXX_STANDARD`, the `ccache` launcher, the color flags, and the `cubvec` options. To get exactly the build.sh configuration, reset the cache once. This also removes other cached settings and requires CMake 3.24 or later.
 
 ```sh
 cmake --fresh --preset debug_gcc

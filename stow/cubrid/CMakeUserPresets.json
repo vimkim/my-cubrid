@@ -143,19 +143,23 @@
     {
       "name": "vimkim",
       "hidden": true,
-      "description": "Personal additions that build.sh does not pass",
+      "description": "Personal additions that build.sh does not pass. Unit tests stay off; a _unit preset turns them on",
+      "inherits": "no_unit_tests",
       "cacheVariables": {
         "CMAKE_C_COMPILER_LAUNCHER": "ccache",
         "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
         "CMAKE_COLOR_DIAGNOSTICS": "ON",
-        "CUBVEC_TEAM_BUILD": "ON",
-        "ENABLE_CUBVEC_LOG": "ON",
-        "VIMKIM_BUILD": "ON",
+        "VIMKIM_BUILD": "ON"
+      }
+    },
+    {
+      "name": "vimkim_unit_tests",
+      "hidden": true,
+      "description": "The unit tests that the _unit presets build. List it first in inherits so that it wins over no_unit_tests",
+      "cacheVariables": {
         "UNIT_TEST_OOS": "ON",
         "UNIT_TEST_SPAGE": "ON",
-        "UNIT_TEST_PAGE_BUFFER": "ON",
-        "CMAKE_CXX_STANDARD": "17",
-        "CMAKE_CXX_STANDARD_REQUIRED": "ON"
+        "UNIT_TEST_PAGE_BUFFER": "ON"
       }
     },
     {
@@ -165,9 +169,7 @@
       "inherits": ["vimkim", "bs_gcc"],
       "cacheVariables": {
         "CMAKE_C_COMPILER": "/usr/bin/gcc",
-        "CMAKE_CXX_COMPILER": "/usr/bin/g++",
-        "CMAKE_C_FLAGS": "-fdiagnostics-color=always",
-        "CMAKE_CXX_FLAGS": "-fdiagnostics-color=always"
+        "CMAKE_CXX_COMPILER": "/usr/bin/g++"
       }
     },
     {
@@ -177,27 +179,21 @@
     },
     {
       "name": "vimkim_debug_gcc",
-      "description": "GCC Debug with personal additions, full debug information and frame pointers",
+      "description": "GCC Debug with personal additions, unit tests off. The default for new worktrees",
       "inherits": "vimkim_gcc",
-      "environment": {
-        "CC": "gcc -std=gnu17",
-        "CXX": "g++"
-      },
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_C_FLAGS_DEBUG": "-O0 -ggdb3 -fno-omit-frame-pointer",
-        "CMAKE_CXX_FLAGS_DEBUG": "-O0 -ggdb3 -fno-omit-frame-pointer"
+        "CMAKE_BUILD_TYPE": "Debug"
       }
     },
     {
-      "name": "vimkim_debug_gcc_nounit",
-      "description": "vimkim_debug_gcc with all unit test options disabled",
-      "inherits": ["no_unit_tests", "vimkim_debug_gcc"]
+      "name": "vimkim_debug_gcc_unit",
+      "description": "vimkim_debug_gcc with UNIT_TEST_OOS, UNIT_TEST_SPAGE, and UNIT_TEST_PAGE_BUFFER on",
+      "inherits": ["vimkim_unit_tests", "vimkim_debug_gcc"]
     },
     {
       "name": "vimkim_release_gcc",
-      "description": "GCC RelWithDebInfo with personal additions for benchmarks, with unit tests disabled",
-      "inherits": ["no_unit_tests", "vimkim_gcc"],
+      "description": "GCC RelWithDebInfo with personal additions for benchmarks, unit tests off",
+      "inherits": "vimkim_gcc",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "CMAKE_C_FLAGS_RELWITHDEBINFO": "-O2 -ggdb3 -DNDEBUG -finline-functions",
@@ -206,13 +202,8 @@
     },
     {
       "name": "vimkim_release_gcc_unit",
-      "description": "vimkim_release_gcc with only UNIT_TEST_OOS, UNIT_TEST_SPAGE, and UNIT_TEST_PAGE_BUFFER enabled",
-      "inherits": "vimkim_release_gcc",
-      "cacheVariables": {
-        "UNIT_TEST_OOS": "ON",
-        "UNIT_TEST_SPAGE": "ON",
-        "UNIT_TEST_PAGE_BUFFER": "ON"
-      }
+      "description": "vimkim_release_gcc with UNIT_TEST_OOS, UNIT_TEST_SPAGE, and UNIT_TEST_PAGE_BUFFER on",
+      "inherits": ["vimkim_unit_tests", "vimkim_release_gcc"]
     },
     {
       "name": "vimkim_asan_debug_gcc",
@@ -264,8 +255,8 @@
     },
     {
       "name": "vimkim_release_clang",
-      "description": "Clang RelWithDebInfo with personal additions for benchmarks, with unit tests disabled",
-      "inherits": ["no_unit_tests", "vimkim_clang"],
+      "description": "Clang RelWithDebInfo with personal additions for benchmarks, unit tests off",
+      "inherits": "vimkim_clang",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "CMAKE_C_FLAGS": "-fcolor-diagnostics -Xclang -fno-validate-pch -Xclang -fno-pch-timestamp",
@@ -284,7 +275,7 @@
     { "name": "debug_clang", "configurePreset": "debug_clang" },
     { "name": "release_clang", "configurePreset": "release_clang" },
     { "name": "vimkim_debug_gcc", "configurePreset": "vimkim_debug_gcc" },
-    { "name": "vimkim_debug_gcc_nounit", "configurePreset": "vimkim_debug_gcc_nounit" },
+    { "name": "vimkim_debug_gcc_unit", "configurePreset": "vimkim_debug_gcc_unit" },
     { "name": "vimkim_release_gcc", "configurePreset": "vimkim_release_gcc" },
     { "name": "vimkim_release_gcc_unit", "configurePreset": "vimkim_release_gcc_unit" },
     { "name": "vimkim_asan_debug_gcc", "configurePreset": "vimkim_asan_debug_gcc" },

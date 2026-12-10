@@ -104,6 +104,10 @@ preset-release-gcc: (core::preset-set "release_gcc")
 [group('setup')]
 preset-vimkim-debug-gcc: (core::preset-set "vimkim_debug_gcc")
 
+# Select the personal GCC debug preset with the OOS, slotted page, and page buffer unit tests.
+[group('setup')]
+preset-vimkim-debug-gcc-unit: (core::preset-set "vimkim_debug_gcc_unit")
+
 # Select the personal GCC release preset for benchmarks, with unit tests disabled.
 [group('setup')]
 preset-vimkim-release-gcc: (core::preset-set "vimkim_release_gcc")

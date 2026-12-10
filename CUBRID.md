@@ -143,7 +143,7 @@ follow-up tracked in its [README TODO](https://github.com/vimkim/cubrid-conf-tui
 
 ## Local development
 
-For the build.sh-matching presets, the personal `vimkim_` presets, and cache migration, see [CMake user presets](docs/cmake-presets.md).
+For the presets, how they combine ccache, compilers, and unit tests, and cache migration, see [CMake user presets](docs/cmake-presets.md).
 
 - Before adding a function definition under `src/`, follow the [CUBRID function reuse procedure](/home/vimkim/gh/my-cubrid-skills/cubrid-common/references/function-reuse.md).
 - Use the personal `just` recipes for local development: `just configure` generates build rules, `just build` produces artifacts, and `just install` installs existing artifacts.

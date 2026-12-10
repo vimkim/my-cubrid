@@ -7,8 +7,22 @@
   },
   "configurePresets": [
     {
-      "name": "no_unit_tests",
+      "name": "base",
       "hidden": true,
+      "description": "Configuration that build.sh passes to CMake, plus the install prefix and compile database the worktree tooling needs",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build_preset_${presetName}",
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "CMAKE_INSTALL_PREFIX": "$env{CUBRID}",
+        "WITH_CCI": "true",
+        "SUPPORT_XA": "true"
+      }
+    },
+    {
+      "name": "nounit",
+      "hidden": true,
+      "description": "Every known unit-test option OFF, which also clears ON values left in an existing cache. Add each new UNIT_TEST_* option from develop here",
       "cacheVariables": {
         "UNIT_TESTS": "OFF",
         "UNIT_TEST_MEMORY_ALLOC": "OFF",
@@ -40,122 +54,9 @@
       }
     },
     {
-      "name": "bs_default",
+      "name": "unit",
       "hidden": true,
-      "description": "Configuration that build.sh passes to CMake, plus the install prefix and compile database the worktree tooling needs",
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build_preset_${presetName}",
-      "cacheVariables": {
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-        "CMAKE_INSTALL_PREFIX": "$env{CUBRID}",
-        "WITH_CCI": "true",
-        "SUPPORT_XA": "true"
-      }
-    },
-    {
-      "name": "bs_gcc",
-      "hidden": true,
-      "description": "build.sh -C gcc",
-      "inherits": "bs_default",
-      "environment": {
-        "CC": "gcc",
-        "CXX": "g++"
-      },
-      "cacheVariables": {
-        "CMAKE_C_COMPILER": "gcc",
-        "CMAKE_CXX_COMPILER": "g++"
-      }
-    },
-    {
-      "name": "bs_clang",
-      "hidden": true,
-      "description": "build.sh -C clang",
-      "inherits": "bs_default",
-      "environment": {
-        "CC": "clang",
-        "CXX": "clang++"
-      },
-      "cacheVariables": {
-        "CMAKE_C_COMPILER": "clang",
-        "CMAKE_CXX_COMPILER": "clang++",
-        "CMAKE_C_FLAGS": "-Wno-int-conversion -Wno-implicit-function-declaration",
-        "CMAKE_CXX_FLAGS": "-Wno-c++11-narrowing -Wno-non-pod-varargs"
-      }
-    },
-    {
-      "name": "debug_gcc",
-      "description": "build.sh -C gcc -m debug",
-      "inherits": ["no_unit_tests", "bs_gcc"],
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug"
-      }
-    },
-    {
-      "name": "release_gcc",
-      "description": "build.sh -C gcc -m release, with the C++ -Werror exceptions GCC 11.5 needs",
-      "inherits": ["no_unit_tests", "bs_gcc"],
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O2 -g -DNDEBUG -Wno-error=stringop-truncation -Wno-error=maybe-uninitialized -Wno-error=format-overflow -Wno-error=format-truncation"
-      }
-    },
-    {
-      "name": "optdebug_gcc",
-      "description": "build.sh -C gcc -m optdebug",
-      "inherits": ["no_unit_tests", "bs_gcc"],
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "OptDebug"
-      }
-    },
-    {
-      "name": "coverage_gcc",
-      "description": "build.sh -C gcc -m coverage",
-      "inherits": ["no_unit_tests", "bs_gcc"],
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Coverage"
-      }
-    },
-    {
-      "name": "profile_gcc",
-      "description": "build.sh -C gcc -m profile",
-      "inherits": ["no_unit_tests", "bs_gcc"],
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Profile"
-      }
-    },
-    {
-      "name": "debug_clang",
-      "description": "build.sh -C clang -m debug",
-      "inherits": ["no_unit_tests", "bs_clang"],
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug"
-      }
-    },
-    {
-      "name": "release_clang",
-      "description": "build.sh -C clang -m release, with the C++ -Werror exceptions Clang 23.1 needs",
-      "inherits": ["no_unit_tests", "bs_clang"],
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O2 -g -DNDEBUG -Wno-error=tautological-constant-out-of-range-compare -Wno-error=pointer-bool-conversion -Wno-error=tautological-pointer-compare -Wno-error=constant-conversion"
-      }
-    },
-    {
-      "name": "vimkim",
-      "hidden": true,
-      "description": "Personal additions that build.sh does not pass. Unit tests stay off; a _unit preset turns them on",
-      "inherits": "no_unit_tests",
-      "cacheVariables": {
-        "CMAKE_C_COMPILER_LAUNCHER": "ccache",
-        "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
-        "CMAKE_COLOR_DIAGNOSTICS": "ON",
-        "VIMKIM_BUILD": "ON"
-      }
-    },
-    {
-      "name": "vimkim_unit_tests",
-      "hidden": true,
-      "description": "The unit tests that the _unit presets build. List it first in inherits so that it wins over no_unit_tests",
+      "description": "The unit tests a _unit preset builds. List it before the preset that inherits nounit, so that its ON values win",
       "cacheVariables": {
         "UNIT_TEST_OOS": "ON",
         "UNIT_TEST_SPAGE": "ON",
@@ -163,54 +64,184 @@
       }
     },
     {
-      "name": "vimkim_gcc",
+      "name": "ccache",
       "hidden": true,
-      "description": "GCC by full path: a bare gcc resolves to the /usr/lib64/ccache masquerade, which the ccache launcher would wrap a second time",
-      "inherits": ["vimkim", "bs_gcc"],
+      "description": "Compile through the ccache launcher. A preset that inherits this must also inherit a compiler preset with absolute paths (gcc, clang19, clang23): a bare gcc resolves to the /usr/lib64/ccache masquerade in PATH, and the launcher would run ccache twice. tests/cmake-presets-test.py enforces this",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER_LAUNCHER": "ccache",
+        "CMAKE_CXX_COMPILER_LAUNCHER": "ccache"
+      }
+    },
+    {
+      "name": "noccache",
+      "hidden": true,
+      "description": "No compiler launcher, for compile-time measurements or to rule out ccache when a build misbehaves. List it before the preset that inherits ccache. The absolute compiler path keeps the /usr/lib64/ccache masquerade out as well",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER_LAUNCHER": "",
+        "CMAKE_CXX_COMPILER_LAUNCHER": ""
+      }
+    },
+    {
+      "name": "gcc",
+      "hidden": true,
+      "description": "System GCC 11.5 by absolute path",
+      "environment": {
+        "CC": "/usr/bin/gcc",
+        "CXX": "/usr/bin/g++"
+      },
       "cacheVariables": {
         "CMAKE_C_COMPILER": "/usr/bin/gcc",
         "CMAKE_CXX_COMPILER": "/usr/bin/g++"
       }
     },
     {
-      "name": "vimkim_clang",
+      "name": "clang_flags",
       "hidden": true,
-      "inherits": ["vimkim", "bs_clang"]
+      "description": "The Clang warning flags that build.sh adds through CFLAGS and CXXFLAGS. Holds no compiler: inherit clang19 or clang23",
+      "cacheVariables": {
+        "CMAKE_C_FLAGS": "-Wno-int-conversion -Wno-implicit-function-declaration",
+        "CMAKE_CXX_FLAGS": "-Wno-c++11-narrowing -Wno-non-pod-varargs"
+      }
     },
     {
-      "name": "vimkim_debug_gcc",
-      "description": "GCC Debug with personal additions, unit tests off. The default for new worktrees",
-      "inherits": "vimkim_gcc",
+      "name": "clang19",
+      "hidden": true,
+      "description": "System Clang 19 (clang-19 package) by absolute path",
+      "inherits": "clang_flags",
+      "environment": {
+        "CC": "/usr/bin/clang-19",
+        "CXX": "/usr/bin/clang++-19"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "/usr/bin/clang-19",
+        "CMAKE_CXX_COMPILER": "/usr/bin/clang++-19"
+      }
+    },
+    {
+      "name": "clang23",
+      "hidden": true,
+      "description": "Homebrew Clang 23 by absolute path; opt/llvm@23 stays on major version 23 across Homebrew llvm upgrades",
+      "inherits": "clang_flags",
+      "environment": {
+        "CC": "/home/linuxbrew/.linuxbrew/opt/llvm@23/bin/clang",
+        "CXX": "/home/linuxbrew/.linuxbrew/opt/llvm@23/bin/clang++"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "/home/linuxbrew/.linuxbrew/opt/llvm@23/bin/clang",
+        "CMAKE_CXX_COMPILER": "/home/linuxbrew/.linuxbrew/opt/llvm@23/bin/clang++"
+      }
+    },
+    {
+      "name": "vimkim",
+      "hidden": true,
+      "description": "VIMKIM_BUILD, which defines VIMKIM on the cubvec/* branches. develop does not read it",
+      "cacheVariables": {
+        "VIMKIM_BUILD": "ON"
+      }
+    },
+    {
+      "name": "debug_gcc",
+      "description": "build.sh -C gcc -m debug, through ccache. The default for new worktrees",
+      "inherits": [
+        "nounit",
+        "ccache",
+        "gcc",
+        "base"
+      ],
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug"
       }
     },
     {
-      "name": "vimkim_debug_gcc_unit",
-      "description": "vimkim_debug_gcc with UNIT_TEST_OOS, UNIT_TEST_SPAGE, and UNIT_TEST_PAGE_BUFFER on",
-      "inherits": ["vimkim_unit_tests", "vimkim_debug_gcc"]
+      "name": "debug_gcc_unit",
+      "description": "debug_gcc with UNIT_TEST_OOS, UNIT_TEST_SPAGE, and UNIT_TEST_PAGE_BUFFER on",
+      "inherits": [
+        "unit",
+        "debug_gcc"
+      ]
     },
     {
-      "name": "vimkim_release_gcc",
-      "description": "GCC RelWithDebInfo with personal additions for benchmarks, unit tests off",
-      "inherits": "vimkim_gcc",
+      "name": "debug_gcc_noccache",
+      "description": "debug_gcc without ccache, for compile-time measurements",
+      "inherits": [
+        "noccache",
+        "debug_gcc"
+      ]
+    },
+    {
+      "name": "release_gcc",
+      "description": "build.sh -C gcc -m release, through ccache, with the C++ -Werror exceptions GCC 11.5 needs",
+      "inherits": [
+        "nounit",
+        "ccache",
+        "gcc",
+        "base"
+      ],
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "CMAKE_C_FLAGS_RELWITHDEBINFO": "-O2 -ggdb3 -DNDEBUG -finline-functions",
-        "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O2 -ggdb3 -DNDEBUG -finline-functions -Wno-error=stringop-truncation -Wno-error=maybe-uninitialized -Wno-error=format-overflow -Wno-error=format-truncation"
+        "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O2 -g -DNDEBUG -Wno-error=stringop-truncation -Wno-error=maybe-uninitialized -Wno-error=format-overflow -Wno-error=format-truncation"
       }
     },
     {
-      "name": "vimkim_release_gcc_unit",
-      "description": "vimkim_release_gcc with UNIT_TEST_OOS, UNIT_TEST_SPAGE, and UNIT_TEST_PAGE_BUFFER on",
-      "inherits": ["vimkim_unit_tests", "vimkim_release_gcc"]
+      "name": "release_gcc_unit",
+      "description": "release_gcc with UNIT_TEST_OOS, UNIT_TEST_SPAGE, and UNIT_TEST_PAGE_BUFFER on",
+      "inherits": [
+        "unit",
+        "release_gcc"
+      ]
     },
     {
-      "name": "vimkim_asan_debug_gcc",
-      "description": "GCC Debug with personal additions and AddressSanitizer",
-      "inherits": "vimkim_gcc",
+      "name": "release_gcc_noccache",
+      "description": "release_gcc without ccache, for compile-time measurements",
+      "inherits": [
+        "noccache",
+        "release_gcc"
+      ]
+    },
+    {
+      "name": "optdebug_gcc",
+      "description": "build.sh -C gcc -m optdebug, through ccache",
+      "inherits": [
+        "nounit",
+        "ccache",
+        "gcc",
+        "base"
+      ],
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_BUILD_TYPE": "OptDebug"
+      }
+    },
+    {
+      "name": "coverage_gcc",
+      "description": "build.sh -C gcc -m coverage, through ccache",
+      "inherits": [
+        "nounit",
+        "ccache",
+        "gcc",
+        "base"
+      ],
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Coverage"
+      }
+    },
+    {
+      "name": "profile_gcc",
+      "description": "build.sh -C gcc -m profile, through ccache",
+      "inherits": [
+        "nounit",
+        "ccache",
+        "gcc",
+        "base"
+      ],
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Profile"
+      }
+    },
+    {
+      "name": "asan_debug_gcc",
+      "description": "debug_gcc with AddressSanitizer",
+      "inherits": "debug_gcc",
+      "cacheVariables": {
         "CMAKE_C_FLAGS_DEBUG": "-O1 -ggdb3 -fsanitize=address -fno-omit-frame-pointer -fno-optimize-sibling-calls",
         "CMAKE_CXX_FLAGS_DEBUG": "-O1 -ggdb3 -fsanitize=address -fno-omit-frame-pointer -fno-optimize-sibling-calls",
         "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address -Wl,-rpath-link,/usr/lib64",
@@ -219,20 +250,19 @@
       }
     },
     {
-      "name": "vimkim_asan_noscope_debug_gcc",
-      "description": "vimkim_asan_debug_gcc with stack use-after-scope checks off",
-      "inherits": "vimkim_asan_debug_gcc",
+      "name": "asan_noscope_debug_gcc",
+      "description": "asan_debug_gcc with stack use-after-scope checks off",
+      "inherits": "asan_debug_gcc",
       "cacheVariables": {
         "CMAKE_C_FLAGS_DEBUG": "-O1 -ggdb3 -fsanitize=address -fno-sanitize-address-use-after-scope -fno-omit-frame-pointer -fno-optimize-sibling-calls",
         "CMAKE_CXX_FLAGS_DEBUG": "-O1 -ggdb3 -fsanitize=address -fno-sanitize-address-use-after-scope -fno-omit-frame-pointer -fno-optimize-sibling-calls"
       }
     },
     {
-      "name": "vimkim_asan_ubsan_debug_gcc",
-      "description": "GCC Debug with personal additions, AddressSanitizer, and UndefinedBehaviorSanitizer",
-      "inherits": "vimkim_gcc",
+      "name": "asan_ubsan_debug_gcc",
+      "description": "debug_gcc with AddressSanitizer and UndefinedBehaviorSanitizer. Needs the libubsan package",
+      "inherits": "debug_gcc",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_C_FLAGS_DEBUG": "-O1 -ggdb3 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-optimize-sibling-calls",
         "CMAKE_CXX_FLAGS_DEBUG": "-O1 -ggdb3 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-optimize-sibling-calls",
         "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined -Wl,-rpath-link,/usr/lib64",
@@ -241,47 +271,85 @@
       }
     },
     {
-      "name": "vimkim_debug_clang",
-      "description": "Clang Debug with personal additions, full debug information and frame pointers",
-      "inherits": "vimkim_clang",
+      "name": "debug_clang19",
+      "description": "build.sh -C clang -m debug with system Clang 19, through ccache",
+      "inherits": [
+        "nounit",
+        "ccache",
+        "clang19",
+        "base"
+      ],
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_CXX_STANDARD_LIBRARIES": "-latomic",
-        "CMAKE_C_FLAGS": "-fcolor-diagnostics -fno-inline -Xclang -fno-validate-pch -Xclang -fno-pch-timestamp -Werror=unused-result -fno-omit-frame-pointer",
-        "CMAKE_CXX_FLAGS": "-fcolor-diagnostics -fno-inline -Xclang -fno-validate-pch -Xclang -fno-pch-timestamp -Werror=unused-result -fno-omit-frame-pointer -fdelayed-template-parsing",
-        "CMAKE_C_FLAGS_DEBUG": "-O0 -ggdb3 -fdebug-macro -fno-inline",
-        "CMAKE_CXX_FLAGS_DEBUG": "-O0 -ggdb3 -fdebug-macro -fno-inline"
+        "CMAKE_BUILD_TYPE": "Debug"
       }
     },
     {
-      "name": "vimkim_release_clang",
-      "description": "Clang RelWithDebInfo with personal additions for benchmarks, unit tests off",
-      "inherits": "vimkim_clang",
+      "name": "release_clang19",
+      "description": "build.sh -C clang -m release with system Clang 19, through ccache, with the C++ -Werror exceptions Clang 23.1 needs",
+      "inherits": [
+        "nounit",
+        "ccache",
+        "clang19",
+        "base"
+      ],
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "CMAKE_C_FLAGS": "-fcolor-diagnostics -Xclang -fno-validate-pch -Xclang -fno-pch-timestamp",
-        "CMAKE_CXX_FLAGS": "-fcolor-diagnostics -Xclang -fno-validate-pch -Xclang -fno-pch-timestamp -fdelayed-template-parsing",
-        "CMAKE_C_FLAGS_RELWITHDEBINFO": "-O2 -g -DNDEBUG -finline-functions",
-        "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O2 -g -DNDEBUG -finline-functions -Wno-error=tautological-constant-out-of-range-compare -Wno-error=pointer-bool-conversion -Wno-error=tautological-pointer-compare -Wno-error=constant-conversion"
+        "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O2 -g -DNDEBUG -Wno-error=tautological-constant-out-of-range-compare -Wno-error=pointer-bool-conversion -Wno-error=tautological-pointer-compare -Wno-error=constant-conversion"
       }
+    },
+    {
+      "name": "debug_clang23",
+      "description": "build.sh -C clang -m debug with Homebrew Clang 23, through ccache",
+      "inherits": [
+        "nounit",
+        "ccache",
+        "clang23",
+        "base"
+      ],
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "release_clang23",
+      "description": "build.sh -C clang -m release with Homebrew Clang 23, through ccache, with the C++ -Werror exceptions Clang 23.1 needs",
+      "inherits": [
+        "nounit",
+        "ccache",
+        "clang23",
+        "base"
+      ],
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O2 -g -DNDEBUG -Wno-error=tautological-constant-out-of-range-compare -Wno-error=pointer-bool-conversion -Wno-error=tautological-pointer-compare -Wno-error=constant-conversion"
+      }
+    },
+    {
+      "name": "vimkim_debug_gcc",
+      "description": "debug_gcc with VIMKIM_BUILD, for the cubvec/* branches",
+      "inherits": [
+        "vimkim",
+        "debug_gcc"
+      ]
     }
   ],
   "buildPresets": [
     { "name": "debug_gcc", "configurePreset": "debug_gcc" },
+    { "name": "debug_gcc_unit", "configurePreset": "debug_gcc_unit" },
+    { "name": "debug_gcc_noccache", "configurePreset": "debug_gcc_noccache" },
     { "name": "release_gcc", "configurePreset": "release_gcc" },
+    { "name": "release_gcc_unit", "configurePreset": "release_gcc_unit" },
+    { "name": "release_gcc_noccache", "configurePreset": "release_gcc_noccache" },
     { "name": "optdebug_gcc", "configurePreset": "optdebug_gcc" },
     { "name": "coverage_gcc", "configurePreset": "coverage_gcc" },
     { "name": "profile_gcc", "configurePreset": "profile_gcc" },
-    { "name": "debug_clang", "configurePreset": "debug_clang" },
-    { "name": "release_clang", "configurePreset": "release_clang" },
-    { "name": "vimkim_debug_gcc", "configurePreset": "vimkim_debug_gcc" },
-    { "name": "vimkim_debug_gcc_unit", "configurePreset": "vimkim_debug_gcc_unit" },
-    { "name": "vimkim_release_gcc", "configurePreset": "vimkim_release_gcc" },
-    { "name": "vimkim_release_gcc_unit", "configurePreset": "vimkim_release_gcc_unit" },
-    { "name": "vimkim_asan_debug_gcc", "configurePreset": "vimkim_asan_debug_gcc" },
-    { "name": "vimkim_asan_noscope_debug_gcc", "configurePreset": "vimkim_asan_noscope_debug_gcc" },
-    { "name": "vimkim_asan_ubsan_debug_gcc", "configurePreset": "vimkim_asan_ubsan_debug_gcc" },
-    { "name": "vimkim_debug_clang", "configurePreset": "vimkim_debug_clang" },
-    { "name": "vimkim_release_clang", "configurePreset": "vimkim_release_clang" }
+    { "name": "asan_debug_gcc", "configurePreset": "asan_debug_gcc" },
+    { "name": "asan_noscope_debug_gcc", "configurePreset": "asan_noscope_debug_gcc" },
+    { "name": "asan_ubsan_debug_gcc", "configurePreset": "asan_ubsan_debug_gcc" },
+    { "name": "debug_clang19", "configurePreset": "debug_clang19" },
+    { "name": "release_clang19", "configurePreset": "release_clang19" },
+    { "name": "debug_clang23", "configurePreset": "debug_clang23" },
+    { "name": "release_clang23", "configurePreset": "release_clang23" },
+    { "name": "vimkim_debug_gcc", "configurePreset": "vimkim_debug_gcc" }
   ]
 }

@@ -22,11 +22,11 @@ my-active-tickets:
         'assignee = currentUser() AND status NOT IN (Closed, Resolved) ORDER BY updated DESC, key ASC' \
         --max 100
 
-# Stow CUBRID files and prepare this worktree with the default vimkim_debug_gcc preset.
+# Stow CUBRID files and prepare this worktree with the default debug_gcc preset.
 [group('worktree')]
 prepare-build:
     "{{ source_directory() }}/../../stow-create.sh"
-    just --justfile ./justfile --working-directory . prepare-vimkim-debug-gcc
+    just --justfile ./justfile --working-directory . prepare-debug-gcc
 
 # Create a ticket-first CUBRID worktree and open its Herdr Space/Tab from any directory.
 [group('worktree')]

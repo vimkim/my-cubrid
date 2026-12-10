@@ -41,7 +41,7 @@ alias ooslog = do { nvim $"($env.CUBRID)/log/oos.log" }
 
 # Select a prepared host workenv; use direnv for build-only preparation.
 def --env cubrid-use [
-  preset_mode?: string         # e.g. release_gcc, debug_clang
+  preset_mode?: string         # e.g. release_gcc, debug_clang23
   --dir: path                  # source dir (default: $env.PWD)
   --env-file: path             # optional .env with PRESET_MODE / SOURCE_DIR
 ] {

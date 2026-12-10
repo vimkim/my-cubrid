@@ -19,6 +19,10 @@ daily-update: sync
 check:
     ./utils/link-bin.sh --check
 
+# Check the CUBRID CMake user presets for absolute compilers, an explicit ccache choice, and unit-test settings.
+test-cmake-presets:
+    python3 -B tests/cmake-presets-test.py
+
 # Run the daily-update-cubrid tests against the current source.
 test-daily-update-cubrid:
     python3 -B -m unittest discover -s tools/daily-update-cubrid/tests -v

@@ -52,13 +52,9 @@ worktree-as name new_branch base:
 [group('setup')]
 prepare: core::prepare
 
-# Prepare this worktree with the build.sh-matching GCC debug preset.
+# Prepare this worktree with the default GCC debug preset.
 [group('setup')]
 prepare-debug-gcc: preset-debug-gcc prepare
-
-# Prepare this worktree with the default personal GCC debug preset.
-[group('setup')]
-prepare-vimkim-debug-gcc: preset-vimkim-debug-gcc prepare
 
 # Configure the selected CMake preset.
 [group('setup')]
@@ -92,25 +88,17 @@ clangd-status: core::clangd-status
 [group('setup')]
 preset mode: (core::preset-set mode)
 
-# Select the GCC debug preset that matches build.sh -m debug.
+# Select the default GCC debug preset, which matches build.sh -m debug.
 [group('setup')]
 preset-debug-gcc: (core::preset-set "debug_gcc")
+
+# Select the GCC debug preset with the OOS, slotted page, and page buffer unit tests.
+[group('setup')]
+preset-debug-gcc-unit: (core::preset-set "debug_gcc_unit")
 
 # Select the GCC release preset that matches build.sh -m release, with unit tests disabled.
 [group('setup')]
 preset-release-gcc: (core::preset-set "release_gcc")
-
-# Select the personal GCC debug preset, the default for new worktrees.
-[group('setup')]
-preset-vimkim-debug-gcc: (core::preset-set "vimkim_debug_gcc")
-
-# Select the personal GCC debug preset with the OOS, slotted page, and page buffer unit tests.
-[group('setup')]
-preset-vimkim-debug-gcc-unit: (core::preset-set "vimkim_debug_gcc_unit")
-
-# Select the personal GCC release preset for benchmarks, with unit tests disabled.
-[group('setup')]
-preset-vimkim-release-gcc: (core::preset-set "vimkim_release_gcc")
 
 # Build artifacts and capture the complete log without installing.
 [group('build')]

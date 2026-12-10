@@ -2,6 +2,21 @@
 
 `stow/cubrid/CMakeUserPresets.json` builds every selectable preset from hidden presets, one per choice. `debug_gcc` is the default for new worktrees.
 
+## Design intent
+
+- **Why `CMakeUserPresets.json` is separate from upstream `CMakePresets.json`**: Upstream `CMakePresets.json` lives on `CUBRID/cubrid` `develop` and is shared across the project, so changes are slow and costly. Personal presets live in `my-cubrid/stow/cubrid/CMakeUserPresets.json` and are symlinked (`stow`) into every prepared CUBRID worktree, making iteration fast—with the caveat that any change landed on `main` affects every linked worktree on its next configure.
+- **Composable hidden presets**: Build every selectable preset by composing single-responsibility `hidden` building blocks (`base`, `nounit`/`unit`, `ccache`/`noccache`, compiler presets `gcc`/`clang19`/`clang23`, branch flags `vimkim`) via `inherits`. When introducing a new orthogonal choice, add a `hidden` preset rather than duplicating cache variables across selectable presets.
+- **`debug_gcc` parity with upstream `develop`**: Keep `debug_gcc` as close as possible to `develop`'s `debug` (`build.sh -C gcc -m debug`). Use `CMakeUserPresets.json` to bridge **CI vs. local environment differences**—for example, CUBRID CI runs Rocky 8 with GCC 8, while local dev servers typically run GCC 11+ or newer Clang (requiring compiler-specific `-Wno-error=...` exceptions or upstream gaps such as `SUPPORT_XA=true`)—plus local workflow ergonomics (`ccache`, `CMAKE_EXPORT_COMPILE_COMMANDS`, opt-in `_unit`). Keep personal or branch-only flags in dedicated presets (such as `vimkim` / `vimkim_debug_gcc`) instead of adding them to `debug_gcc`.
+
+## Editing guidelines
+
+- **Before editing `stow/cubrid/CMakeUserPresets.json`**: Follow the design intent above and the invariants below (absolute compiler paths for `ccache`, `nounit` coverage, `inherits` precedence where earlier parents win).
+- **Keep this guideline in sync in the same commit**:
+  - Update the `## Hidden presets` and `## Presets` tables whenever adding, removing, or renaming presets (verified automatically by `tests/cmake-presets-test.py`).
+  - Whenever adding, changing, or removing a CI-vs-local workaround (such as `-Wno-error=...` or an upstream omission), record the reason, the CI vs. local environment difference, and any reproduction commit or CBRD reference.
+  - Whenever a structural invariant changes, update both this document and `tests/cmake-presets-test.py`.
+- **Verify before finishing**: Run `just test-cmake-presets` in `my-cubrid` and confirm all tests pass.
+
 ## Hidden presets
 
 | Hidden preset | Sets |
@@ -50,7 +65,7 @@ The release presets add C++ `-Wno-error` exceptions to `CMAKE_CXX_FLAGS_RELWITHD
 - With the `ccache` launcher, every compile runs `ccache /usr/lib64/ccache/gcc`. ccache 4.5.1 does not see through a masquerade given as a full path, so each miss counts twice, adds a "Called for preprocessing" entry, and stores two cache entries.
 - With `noccache`, the build still compiles through ccache.
 
-The compiler presets therefore name absolute paths. `tests/cmake-presets-test.py` checks that every selectable preset has absolute compilers, takes its launcher from `ccache` or `noccache`, sets every unit-test option, and has a build preset. Run it after editing the presets:
+The compiler presets therefore name absolute paths. `tests/cmake-presets-test.py` checks that every selectable preset has absolute compilers, takes its launcher from `ccache` or `noccache`, sets every unit-test option, has a build preset, carries the guideline `vendor` pointer, and stays in sync with the `## Hidden presets` and `## Presets` tables in `docs/cmake-presets.md`. Run it after editing the presets:
 
 ```sh
 just test-cmake-presets

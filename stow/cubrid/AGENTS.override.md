@@ -63,6 +63,10 @@ without asking, but only for worktrees whose `.envrc` resolves
 a regular file or points elsewhere; report those. Report the number of
 worktrees you re-allowed and the `my-cubrid` commit they now trust.
 
+## Shared `CMakeUserPresets.json`
+
+Each worktree's `CMakeUserPresets.json` is a symlink to `/home/vimkim/my-cubrid/stow/cubrid/CMakeUserPresets.json`, so edits affect every linked worktree on its next configure. Before editing it, read `/home/vimkim/my-cubrid/docs/cmake-presets.md`. Make changes in a `my-cubrid` task worktree (not ad-hoc inside a CUBRID worktree), update `docs/cmake-presets.md` in the same commit, and run `just test-cmake-presets` in `my-cubrid`.
+
 ## Instruction sources
 
 Codex loads this file instead of the worktree's root `AGENTS.md`. Load the

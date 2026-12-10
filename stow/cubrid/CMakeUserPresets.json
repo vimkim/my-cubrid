@@ -5,6 +5,13 @@
     "minor": 21,
     "patch": 0
   },
+  "vendor": {
+    "vimkim/my-cubrid/guidelines": {
+      "doc": "docs/cmake-presets.md",
+      "test": "just test-cmake-presets",
+      "rule": "Read docs/cmake-presets.md before editing; update it in the same commit when changing presets, rationale, or CI/local workarounds, and run just test-cmake-presets."
+    }
+  },
   "configurePresets": [
     {
       "name": "base",

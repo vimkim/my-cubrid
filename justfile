@@ -19,7 +19,7 @@ daily-update: sync
 check:
     ./utils/link-bin.sh --check
 
-# Check the CUBRID CMake user presets for absolute compilers, an explicit ccache choice, and unit-test settings.
+# Check the CUBRID CMake user presets for absolute compilers, an explicit ccache choice, unit-test settings, and doc sync.
 test-cmake-presets:
     python3 -B tests/cmake-presets-test.py
 

@@ -161,8 +161,11 @@
     {
       "name": "vimkim_gcc",
       "hidden": true,
+      "description": "GCC by full path: a bare gcc resolves to the /usr/lib64/ccache masquerade, which the ccache launcher would wrap a second time",
       "inherits": ["vimkim", "bs_gcc"],
       "cacheVariables": {
+        "CMAKE_C_COMPILER": "/usr/bin/gcc",
+        "CMAKE_CXX_COMPILER": "/usr/bin/g++",
         "CMAKE_C_FLAGS": "-fdiagnostics-color=always",
         "CMAKE_CXX_FLAGS": "-fdiagnostics-color=always"
       }

@@ -87,11 +87,6 @@ path = "~/gh/my-cubrid-workflow"
 github = "vimkim/my-cubrid-workflow"
 
 [[projects]]
-name = "herdr-commander"
-path = "~/gh/herdr-commander"
-github = "vimkim/herdr-commander"
-
-[[projects]]
 name = "cubrid-teams-dev2-vimkim-bot"
 path = "~/gh/cubrid-teams-dev2-vimkim-bot"
 github = "vimkim/cubrid-teams-dev2-vimkim-bot"

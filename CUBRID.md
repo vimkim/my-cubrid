@@ -80,7 +80,7 @@ systemd unit `cubrid-ci-watch.service`.
 `cubrid-pr-flow` is a standalone Python uv tool; its `just sync` installs
 `cubrid-pr-flow` on the user PATH, and its orchestrator runs as user
 systemd unit `cubrid-pr-flow.service`.
-`my-cubrid-workflow` and `herdr-commander` use their `just sync` recipes.
+`my-cubrid-workflow` uses its `just sync` recipe.
 `cubrid-worktree` uses `just sync` (aliased as `just install`) to install its Python uv tool on the user PATH.
 `cubrid-xref` uses `just sync` (aliased as `just install`) to install its Python uv tool on the user PATH.
 `my-cubrid-inbox` uses `just sync` (aliased as `just install`) to install its Python uv tool and its bundled `my-cubrid-inbox` skill.
@@ -112,7 +112,9 @@ installed via `just sync`; renamed from `cubrid-my-prs` on 2026-12-01), and
 `cubrid-tc-health` installed via `just sync`), and `cubrid-dev2-sos` (the dev2
 server load and allowlisted Podman container recovery dashboard at
 `http://192.168.4.2:8773/`), and `cubrid-dev2-menu-reco` (the Samseong Station
-casual dinner recommender at `http://192.168.4.2:8775/`). It has the same `update` (including `--install-missing`),
+casual dinner recommender at `http://192.168.4.2:8775/`), and `herdr-commander`
+(the `hcmd auto` status site at `http://192.168.4.2:8776/`, CLI tools `hcmd`,
+`hcmd-auto`, `hcmd-web`, and bundled skills). It has the same `update` (including `--install-missing`),
 `setup`, and `status` commands and checkout guards, but never runs the dotfiles step and has no
 `--skip-dotfiles` option. Each entry's `just sync` installs what the running
 code needs, then restarts that checkout's services only if they are already

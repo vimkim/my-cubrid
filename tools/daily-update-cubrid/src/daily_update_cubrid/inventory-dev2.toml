@@ -54,3 +54,8 @@ github = "vimkim/cubrid-dev2-sos"
 name = "cubrid-dev2-menu-reco"
 path = "~/gh/cubrid-dev2-menu-reco"
 github = "vimkim/cubrid-dev2-menu-reco"
+
+[[projects]]
+name = "herdr-commander"
+path = "~/gh/herdr-commander"
+github = "vimkim/herdr-commander"

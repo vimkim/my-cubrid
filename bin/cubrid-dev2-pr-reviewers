@@ -8,6 +8,7 @@ import fnmatch
 import curses
 import itertools
 import json
+import locale
 from pathlib import Path
 import re
 import subprocess
@@ -626,7 +627,19 @@ def detail_lines(report: Report, row: RankingRow, width: int) -> list[str]:
     return [part for line in lines for part in wrap_cells(line, width)]
 
 
+def configure_tui_locale() -> None:
+    """Initialize a UTF-8 locale before curses so non-ASCII text renders even if LC_ALL=C.UTF-8 is unsupported."""
+    for candidate in ('', 'C.UTF-8', 'C.utf8', 'en_US.UTF-8', 'en_US.utf8', 'ko_KR.UTF-8', 'ko_KR.utf8'):
+        try:
+            chosen = locale.setlocale(locale.LC_ALL, candidate)
+        except locale.Error:
+            continue
+        if 'utf' in chosen.lower():
+            return
+
+
 def run_tui(report: Report) -> None:
+    configure_tui_locale()
     def screen(window):
         state = TuiState()
         try:

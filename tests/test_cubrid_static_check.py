@@ -101,6 +101,17 @@ class ClangTidyDiagnosticTest(unittest.TestCase):
         self.assertIn("1 compile errors", problem)
         self.assertNotIn("just build", problem)
 
+    def test_passes_unknown_warning_option_suppression(self):
+        recorded = {}
+        def fake_run(cmd, **kwargs):
+            recorded["cmd"] = cmd
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        with mock.patch.object(csc.subprocess, "run", side_effect=fake_run):
+            findings, problem = csc.run_clang_tidy("/tree", "/db", "src/query/string_regex.cpp", "/out", 10)
+        self.assertEqual((findings, problem), ([], ""))
+        self.assertIn("--extra-arg-before=-Wno-unknown-warning-option", recorded["cmd"])
+        self.assertIn("--extra-arg=-Wno-unknown-warning-option", recorded["cmd"])
+
 
 @unittest.skipUnless(shutil.which("git") and shutil.which("lizard"), "requires git and lizard")
 class EndToEndTest(unittest.TestCase):
@@ -137,6 +148,35 @@ class EndToEndTest(unittest.TestCase):
             tidy = [line for line in result.stdout.splitlines() if "file not found" in line]
             self.assertTrue(tidy, result.stdout)
             self.assertIn("just build", tidy[0])
+
+    @unittest.skipUnless(shutil.which("clang-tidy"), "requires clang-tidy")
+    def test_clang_tidy_accepts_release_gcc_flags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "wt"
+            (repo / "src/query").mkdir(parents=True)
+            (repo / "include").mkdir()
+            (repo / "include/placeholder.h").write_text("/* exported with src */\n")
+            source = repo / "src/query/clean.cpp"
+            source.write_text("int f (int x)\n{\n  return x + 1;\n}\n")
+            git = ["git", "-c", "user.name=t", "-c", "user.email=t@localhost", "-C", str(repo)]
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run([*git, "add", "-A"], check=True)
+            subprocess.run([*git, "commit", "-qm", "base"], check=True)
+            source.write_text(source.read_text() + "\nint g (int x)\n{\n  return x + 2;\n}\n")
+            subprocess.run([*git, "commit", "-qam", "head"], check=True)
+            build = repo / "build_preset_release_gcc"
+            build.mkdir()
+            (build / "compile_commands.json").write_text(json.dumps([{
+                "directory": str(build),
+                "file": str(source),
+                "command": (f"/usr/bin/g++ -O2 -g -DNDEBUG -Wall -Werror "
+                            f"-Wno-error=maybe-uninitialized -Wno-error=stringop-truncation "
+                            f"-Wno-error=format-overflow -Wno-error=format-truncation "
+                            f"-o clean.o -c {source}"),
+            }]))
+            result = self.run_check(repo, "--compile-db", str(build / "compile_commands.json"))
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("incomplete", result.stdout)
 
 
 if __name__ == "__main__":

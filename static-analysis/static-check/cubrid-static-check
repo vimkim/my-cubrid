@@ -327,6 +327,8 @@ def run_clang_tidy(tree, db_dir, rel, out_dir, timeout):
     """Returns (findings in rel, problem). A problem means rel was not fully analyzed."""
     try:
         p = subprocess.run(["clang-tidy", "-p", db_dir, f"--checks={CLANG_TIDY_CHECKS}",
+                            "--extra-arg-before=-Wno-unknown-warning-option",
+                            "--extra-arg=-Wno-unknown-warning-option",
                             "--quiet", os.path.join(tree, rel)],
                            capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:

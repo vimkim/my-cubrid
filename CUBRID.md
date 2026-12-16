@@ -9,9 +9,10 @@ This reference applies to vimkim. Read [vimkim's CUBRID context](/home/vimkim/gh
 - `/home/vimkim/gh/cb` contains worktrees for `CUBRID/CUBRID`; `/home/vimkim/gh/cb/develop` is the `develop` worktree.
 - `/home/vimkim/my-cubrid` contains personal CUBRID tools. In an initialized source worktree, use `just --list` and `just --show <recipe>` to discover the current interface.
 - `/home/vimkim/gh/my-cubrid-docs` is the local knowledge base for CUBRID design, architecture, experiments, and project documentation.
-- `/home/vimkim/gh/my-cubrid-jira` contains local CBRD issue drafts, reports, and planning context.
+- `/home/vimkim/gh/my-cubrid-jira` contains **only** local CBRD JIRA issue descriptions (`issues/*.md`) and comment drafts (`comments/*.md`) — never per-ticket scratch directories, logs, or DB volumes.
+- **Non-repo scratch-directory rule**: Never create top-level `CBRD-XXXXX/` folders, `plan.md`, `HANDOFF.md`, build/ctest logs, reproduction scripts, or temporary CUBRID DB volumes inside `my-cubrid-jira` (or any Git repository checkout). Put durable ticket analysis and PR documentation in `/home/vimkim/gh/my-cubrid-docs/cbrd-XXXXX/`, and place disposable per-ticket scratch, worker evidence, logs, reproduction scripts, and temporary DB volumes under a non-repo scratch root such as `/tmp/<ticket-or-task>/` or `${XDG_STATE_HOME:-$HOME/.local/state}/<tool-or-task>/`.
 
-Search `my-cubrid-docs` before web research for CUBRID-specific design or architecture context. Search `my-cubrid-jira` for CBRD tickets, pull-request context, or issue writeups.
+Search `my-cubrid-docs` before web research for CUBRID-specific design or architecture context. Search `my-cubrid-jira/issues/` for CBRD ticket writeups.
 
 ## Daily tooling updates
 

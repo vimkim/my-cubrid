@@ -116,7 +116,10 @@ casual dinner recommender at `http://192.168.4.2:8775/`), `herdr-commander`
 (the `hcmd auto` status site at `http://192.168.4.2:8776/`, CLI tools `hcmd`,
 `hcmd-auto`, `hcmd-web`, and bundled skills), and `hermes-notify` (the
 Discord outbox status and control dashboard at `http://192.168.4.2:8777/`,
-CLI tools `hermes-notify` and `hermes-notify-web`). It has the same `update` (including `--install-missing`),
+CLI tools `hermes-notify` and `hermes-notify-web`), and `my-gh-review` (the
+리뷰할 PR dashboard at `http://192.168.4.2:8778/` for PRs that request or got
+my review, CLI `my-gh-review`, and bundled skill `my-gh-review` installed via
+`just sync`). It has the same `update` (including `--install-missing`),
 `setup`, and `status` commands and checkout guards, but never runs the dotfiles step and has no
 `--skip-dotfiles` option. Each entry's `just sync` installs what the running
 code needs, then restarts that checkout's services only if they are already

@@ -64,3 +64,8 @@ github = "vimkim/herdr-commander"
 name = "hermes-notify"
 path = "~/gh/hermes-notify"
 github = "vimkim/hermes-notify"
+
+[[projects]]
+name = "my-gh-review"
+path = "~/gh/my-gh-review"
+github = "vimkim/my-gh-review"

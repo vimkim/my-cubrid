@@ -56,9 +56,14 @@ path = "~/gh/cubrid-dev2-menu-reco"
 github = "vimkim/cubrid-dev2-menu-reco"
 
 [[projects]]
-name = "herdr-commander"
-path = "~/gh/herdr-commander"
-github = "vimkim/herdr-commander"
+name = "hc-commander"
+path = "~/gh/hc-commander"
+github = "vimkim/hc-commander"
+
+[[projects]]
+name = "hc-commander-cubrid"
+path = "~/gh/hc-commander-cubrid"
+github = "vimkim/hc-commander-cubrid"
 
 [[projects]]
 name = "hermes-notify"

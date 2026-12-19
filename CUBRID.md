@@ -112,9 +112,10 @@ installed via `just sync`; renamed from `cubrid-my-prs` on 2026-12-01), and
 `cubrid-tc-health` installed via `just sync`), and `cubrid-dev2-sos` (the dev2
 server load and allowlisted Podman container recovery dashboard at
 `http://192.168.4.2:8773/`), and `cubrid-dev2-menu-reco` (the Samseong Station
-casual dinner recommender at `http://192.168.4.2:8775/`), `herdr-commander`
-(the `hcmd auto` status site at `http://192.168.4.2:8776/`, CLI tools `hcmd`,
-`hcmd-auto`, `hcmd-web`, and bundled skills), and `hermes-notify` (the
+casual dinner recommender at `http://192.168.4.2:8775/`), `hc-commander`
+(the `hcc auto` status site at `http://192.168.4.2:8776/`, CLI tools `hcc`,
+`hc-commander`, `hcc-web`, and bundled skills; replaced `herdr-commander`),
+`hc-commander-cubrid` (CUBRID companion plugin for `hc-commander`), and `hermes-notify` (the
 Discord outbox status and control dashboard at `http://192.168.4.2:8777/`,
 CLI tools `hermes-notify` and `hermes-notify-web`), and `my-gh-review` (the
 리뷰할 PR dashboard at `http://192.168.4.2:8778/` for PRs that request or got

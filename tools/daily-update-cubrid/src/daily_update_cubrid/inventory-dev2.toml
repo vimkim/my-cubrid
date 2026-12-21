@@ -74,3 +74,8 @@ github = "vimkim/hermes-notify"
 name = "my-gh-review"
 path = "~/gh/my-gh-review"
 github = "vimkim/my-gh-review"
+
+[[projects]]
+name = "cubrid-2027-roadmap"
+path = "~/gh/cubrid-2027-roadmap"
+github = "vimkim/cubrid-2027-roadmap"

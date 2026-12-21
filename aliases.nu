@@ -2,14 +2,6 @@ export-env { $env.MY_CUBRID = ($env.MY_CUBRID? | default ($env.HOME | path join 
 use bin/cub-env.nu cubenv
 alias cs = csql.sh
 alias cuali = nvim ~/my-cubrid/aliases.nu
-def --env nr [] {
-  let justfile = ($env.MY_CUBRID | path join "remote-nu.just")
-  let recipe = (just-pick-and-print.nu -f $justfile -d . | str trim)
-  if ($recipe | is-not-empty) {
-    commandline edit $"just -f ~/my-cubrid/remote-nu.just -d . ($recipe)"
-  }
-}
-alias nre = nvim ~/my-cubrid/remote-nu.just
 def --env nc [] {
   let justfile = ($env.MY_CUBRID | path join "cubrid-justfiles/justfile")
   let recipe = (just-pick-and-print.nu -f $justfile -d . | str trim)

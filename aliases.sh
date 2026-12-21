@@ -7,12 +7,6 @@ export MY_CUBRID="$HOME/my-cubrid"
 alias mycubrid='cd $MY_CUBRID'
 alias mycub='mycubrid'
 
-cc() {
-    local target
-    target="$("$MY_CUBRID/bin/cubrid-dir-picker.sh")" || return
-    builtin cd -- "$target"
-}
-
 alias mypg='cd $(fd -t d -p "gh.*pgvector$" $HOME)'
 
 alias cualias='$EDITOR ~/my-cubrid/aliases.sh'
@@ -25,10 +19,8 @@ alias cud='cu_dir'
 alias jcub='print -z "$(just.sh -j $MY_CUBRID/stow/cubrid/justfile -d .)"'
 alias cubstow='stow --dir=$MY_CUBRID/stow --target=. cubrid'
 alias jc='jcub'
-alias nc='jcub'
 alias jce='$EDITOR $MY_CUBRID/stow/cubrid/justfile'
 alias nce='jce'
-alias nl='print -z "$(just.sh -j ./.just/justfile -d .)"'
 # alias nu='print -z "$(just.sh -j ./.just/justfile -d .)"'
 alias nle='$EDITOR ./.just/justfile'
 alias nue='$EDITOR ./.just/justfile'

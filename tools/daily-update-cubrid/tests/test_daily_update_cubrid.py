@@ -670,10 +670,11 @@ class DailyUpdateTest(unittest.TestCase):
             str(self.home / "gh/hermes-notify"),
             str(self.home / "gh/my-gh-review"),
             str(self.home / "gh/cubrid-2027-roadmap"),
+            str(self.home / "gh/my-cubrid-wiki"),
         ])
         status = self.run_cli("status", dev2=True)
         self.assertEqual(status.returncode, 0, status.stderr)
-        self.assertIn("15 not installed", status.stdout)
+        self.assertIn("16 not installed", status.stdout)
         self.assertIn("→ daily-update-cubrid-dev2 setup cubrid-dev2-site", status.stdout)
 
     def test_dev2_update_syncs_sites_without_dotfiles(self):
@@ -693,6 +694,7 @@ class DailyUpdateTest(unittest.TestCase):
             "hermes-notify": "gh/hermes-notify",
             "my-gh-review": "gh/my-gh-review",
             "cubrid-2027-roadmap": "gh/cubrid-2027-roadmap",
+            "my-cubrid-wiki": "gh/my-cubrid-wiki",
         }
         for tool, relative in tools.items():
             self.advance(self.project(tool, relative=relative))
@@ -875,7 +877,7 @@ class DailyUpdateTest(unittest.TestCase):
         env.pop("PYTHONPATH")
         subprocess.run([UV, "tool", "install", "--offline", "--reinstall", str(TOOL)],
                        env=env, check=True, capture_output=True, text=True, timeout=120)
-        for name, count in (("daily-update-cubrid", 18), ("daily-update-cubrid-dev2", 15)):
+        for name, count in (("daily-update-cubrid", 18), ("daily-update-cubrid-dev2", 16)):
             installed = bin_dir / name
             for args in (["--help"], ["status", "--json"]):
                 result = subprocess.run([str(installed), *args], env=env, cwd=self.root,

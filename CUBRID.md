@@ -120,8 +120,10 @@ Discord outbox status and control dashboard at `http://192.168.4.2:8777/`,
 CLI tools `hermes-notify` and `hermes-notify-web`), `my-gh-review` (the
 리뷰할 PR dashboard at `http://192.168.4.2:8778/` for PRs that request or got
 my review, CLI `my-gh-review`, and bundled skill `my-gh-review` installed via
-`just sync`), and `cubrid-2027-roadmap` (the CUBRID 2027 engineering roadmap
-site at `http://192.168.4.2:8779/` and `https://cubrid-2027-roadmap.pages.dev/`). It has the same `update` (including `--install-missing`),
+`just sync`), `cubrid-2027-roadmap` (the CUBRID 2027 engineering roadmap
+site at `http://192.168.4.2:8779/` and `https://cubrid-2027-roadmap.pages.dev/`),
+and `my-cubrid-wiki` (the Korean CUBRID engine architecture wiki at
+`http://192.168.4.2:8780/`). It has the same `update` (including `--install-missing`),
 `setup`, and `status` commands and checkout guards, but never runs the dotfiles step and has no
 `--skip-dotfiles` option. Each entry's `just sync` installs what the running
 code needs, then restarts that checkout's services only if they are already

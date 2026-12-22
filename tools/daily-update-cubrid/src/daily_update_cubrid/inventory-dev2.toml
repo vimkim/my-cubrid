@@ -79,3 +79,8 @@ github = "vimkim/my-gh-review"
 name = "cubrid-2027-roadmap"
 path = "~/gh/cubrid-2027-roadmap"
 github = "vimkim/cubrid-2027-roadmap"
+
+[[projects]]
+name = "my-cubrid-wiki"
+path = "~/gh/my-cubrid-wiki"
+github = "vimkim/my-cubrid-wiki"

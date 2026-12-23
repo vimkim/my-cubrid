@@ -230,6 +230,19 @@ Final engine PR merges run **only** through `cubrid-pr-flow.service` (`auto_merg
 
 For incoming CUBRID code reviews (`cubrid-code-review` / `cubrid-review-intake`, standing policy updated 2026-12-09), publishing the report to `my-cubrid-docs/main`, posting PR review/summary comments, and submitting a binary formal GitHub review require no user approval: submit `APPROVE` automatically when zero blocking issues remain (`blocking_count == 0` and `follow_up_required == false`, even with `P3` minor notes), or `REQUEST_CHANGES` when blocking issues or material unresolved risks remain (never `COMMENT`-only on another author's open PR at a matching snapshot).
 
+### Standing autonomous authorization (2026-12-23)
+
+Under [vimkim's CUBRID context](/home/vimkim/gh/my-cubrid-skills/cubrid-common/references/cubrid-vimkim.md#standing-autonomous-execution-authorization), agents execute the following routine workflow operations without pausing for human approval once all required checks pass:
+
+- Stage 1 (`PLAN_READY`) -> Stage 2 implementation start (`confirmed-issue-flow intake` defaults to continuous `auto_pr=True`; still pause and escalate when a major design trade-off or ambiguity arises).
+- External Draft PR publication (pushing personal branches to `vk` with `--force-with-lease` if rebased, creating `--draft --assignee vimkim` PRs, and updating PR descriptions after `check-pr-material.sh`, `check-shared-links.py`, and `my-cubrid-docs` Tier 1 integration).
+- External JIRA publication and creation (`cubrid-jira update --yes`, `comment --yes`, and new follow-up/split `create --yes` after `validate-issue-draft.py`, `cubrid-jira-dup`, `check-shared-links.py`, `my-cubrid-jira` push, required fields, AI authorship disclosure, and `Planned Version(s)` untouched checks).
+- PR Ready transition (`gh pr ready`) and requesting default reviewer `hornetmj` (Open engine PRs after `cubrid-pr-flow` gate, changed `tc/pr-<N>` PRs, and standalone TC PRs after `merge-guard` passes), never re-requesting already-`APPROVED` reviewers.
+- Forward-only JIRA status transitions (`Confirmed -> Analysis -> Develop -> Handover`, never backward, never auto-triaging `Open`, never touching `Planned Version(s)`).
+- Legitimate CI triggers (`/run all`, `/run <suite>`, `/run rerun <run-id>` for new heads, `stale base` refreshes, TC fixes under `cases/`/`answers/`, or dead/missing shard recovery) after `cubrid-pr-tc-base-check`, `cubrid-tc-rules-check`, and active-run checks pass (still blocking same-head flaky reruns when `likely_new == 0`).
+
+Preserved hard-stops: manual final engine PR merges (`gh pr merge` / `/cubrid-pr-merge`), manual merge or close of `tc/pr-*` PRs, re-requesting already-`APPROVED` reviewers, manual `resolveReviewThread`/`unresolveReviewThread`, bare `git push --force`, and touching JIRA `Planned Version(s)`.
+
 For standalone non-`tc/pr-*` TC PRs (including TC-only changes after `tc-sync-bot: merge-guard` shows `OK to merge.`) and any direct testcase merge outside `/cubrid-pr-merge`, apply the [PR approval gate](/home/vimkim/gh/my-cubrid-skills/cubrid-common/SKILL.md#pr-approval-gate) — show the current per-reviewer result before asking for permission and again immediately before each merge.
 
 ## CI and regression testing
